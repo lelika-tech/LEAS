@@ -1,0 +1,10 @@
+{
+  "SchemaVersion": 2,
+  "Trivy": {
+    "Version": "0.77.0"
+  },
+  "ReportID": "01a2b4c2-bc16-7bb6-84d0-cab4e1858873",
+  "CreatedAt": "2026-12-27T00:49:50.7427677+01:00",
+  "ArtifactName": "C:/leas-capture/scratch/trivy/capture/broken-dockerfile/src",
+  "ArtifactType": "filesystem"
+}

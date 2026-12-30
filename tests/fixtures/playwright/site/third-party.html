@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>LEAS third-party fixture</title>
+<link rel="icon" href="{{THIRD_PARTY}}/favicon.ico">
+<link rel="preconnect" href="{{THIRD_PARTY}}">
+<link rel="dns-prefetch" href="{{THIRD_PARTY_NAME}}">
+<link rel="prefetch" href="{{THIRD_PARTY}}/prefetch.js">
+<link rel="stylesheet" href="{{THIRD_PARTY}}/style.css">
+<script src="{{THIRD_PARTY}}/script.js"></script>
+</head>
+<body>
+<main>
+<h1>Third-party fixture</h1>
+<p>Every reference on this page points to another origin.</p>
+<img src="{{THIRD_PARTY}}/pixel.png" alt="Remote pixel" width="1" height="1">
+<img src="{{THIRD_PARTY_NAME}}/named.png" alt="Remote named pixel" width="1" height="1">
+<iframe src="{{THIRD_PARTY}}/frame" title="Remote frame"></iframe>
+</main>
+<script>
+fetch('{{THIRD_PARTY}}/api', { mode: 'no-cors' }).catch(function () {});
+navigator.sendBeacon('{{THIRD_PARTY}}/beacon', 'leas');
+try { new WebSocket('{{THIRD_PARTY_SOCKET}}/socket'); } catch (error) {}
+</script>
+</body>
+</html>

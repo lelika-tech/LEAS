@@ -1,0 +1,6 @@
+651 [main] INFO  org.parosproxy.paros.Constant - Copying default configuration to C:\leas-capture\scratch\zap\cap\version\zap\config.xml
+822 [main] INFO  org.parosproxy.paros.Constant - Creating directory C:\leas-capture\scratch\zap\cap\version\zap\session
+834 [main] INFO  org.parosproxy.paros.Constant - Creating directory C:\leas-capture\scratch\zap\cap\version\zap\dirbuster
+834 [main] INFO  org.parosproxy.paros.Constant - Creating directory C:\leas-capture\scratch\zap\cap\version\zap\fuzzers
+834 [main] INFO  org.parosproxy.paros.Constant - Creating directory C:\leas-capture\scratch\zap\cap\version\zap\plugin
+2.17.1

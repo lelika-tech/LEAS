@@ -1,0 +1,119 @@
+# LEAS-authored Gitleaks rules, appended to the vendored upstream rules by
+# tools/vendor_gitleaks_rules.py.
+
+# The two URI rules report any literal password. Their allowlists skip a match only when the
+# whole password is a template reference or an obvious placeholder. Each regex restates the URI
+# prefix so that it is evaluated against the whole match (regexTarget = "match") and anchored at
+# its start; the username and the host are never checked, and a password that merely contains
+# such text (a literal default inside ${NAME:-default}, a prefix or a suffix) is still reported.
+# The rule regex does not capture the password on purpose: with a secretGroup the upstream global
+# allowlist, whose "true|false|null" regex is not anchored, would also start to skip real
+# passwords that begin with "true" or end with "null".
+#
+# A reference is a name and the forms below accept names only, so a literal password does not
+# get through by being wrapped in one:
+#   $NAME                      an upper-case environment variable; $name and $Name are reported
+#   ${NAME} {name} {{NAME}} %NAME%
+#                              letters and underscores, dot-separated paths allowed, with at most
+#                              two digits at the end of a segment (DB_PASS1, REPLICA_1_PASSWORD)
+#   ${f(NAME)} ${f()}          a call with one such path as its argument, or with none
+#   <word-word> [word-word]    words of letters, "_" and "-", each at most 11 letters long
+# Known limits: a password of letters only (no digit, no symbol) cannot be told from a variable
+# name, so it is skipped when it is wrapped in ${} {} {{}} or %%, and so is a password of capitals
+# (with at most two digits at the end of a name) after a "$".
+
+[[rules]]
+id = "leas-mongodb-uri-credentials"
+description = "MongoDB connection string with embedded credentials"
+regex = '''mongodb(?:\+srv)?://[^\s:/@"'`]+:[^\s@"'`]+@[^\s"'`]+'''
+keywords = ["mongodb"]
+
+[[rules.allowlists]]
+description = "Template references and obvious placeholders are not credentials"
+regexTarget = "match"
+regexes = [
+    # $NAME with an upper-case name.
+    '''^mongodb(?:\+srv)?://[^\s:/@"'`]+:\$(?:[A-Z]*[0-9]{0,2}_)*(?:[A-Z]+[0-9]{0,2}|[0-9]{1,2})@''',
+    # ${NAME}, ${process.env.NAME}, {name}, ${encodeURIComponent(NAME)} and ${getPassword()}.
+    '''^mongodb(?:\+srv)?://[^\s:/@"'`]+:\$?\{(?:[A-Za-z]*[0-9]{0,2}[_.])*(?:[A-Za-z]+[0-9]{0,2}|[0-9]{1,2})(?:\((?:(?:[A-Za-z]*[0-9]{0,2}[_.])*(?:[A-Za-z]+[0-9]{0,2}|[0-9]{1,2})(?:\(\))?)?\))?\}@''',
+    # {{NAME}} and ${{secrets.NAME}}.
+    '''^mongodb(?:\+srv)?://[^\s:/@"'`]+:\$?\{\{(?:[A-Za-z]*[0-9]{0,2}[_.])*(?:[A-Za-z]+[0-9]{0,2}|[0-9]{1,2})\}\}@''',
+    # %NAME%.
+    '''^mongodb(?:\+srv)?://[^\s:/@"'`]+:%(?:[A-Za-z]*[0-9]{0,2}[_.])*(?:[A-Za-z]+[0-9]{0,2}|[0-9]{1,2})%@''',
+    # <password> and <your-password>.
+    '''^mongodb(?:\+srv)?://[^\s:/@"'`]+:<[A-Za-z]{1,11}(?:[_-][A-Za-z]{1,11})*>@''',
+    # [YOUR-PASSWORD].
+    '''^mongodb(?:\+srv)?://[^\s:/@"'`]+:\[[A-Za-z]{1,11}(?:[_-][A-Za-z]{1,11})*\]@''',
+    # pass, password, changeme and xxx.
+    '''^mongodb(?:\+srv)?://[^\s:/@"'`]+:(?i:pass|password|changeme|x{3,})@''',
+    # %s and %v, filled in by a printf-style call.
+    '''^mongodb(?:\+srv)?://[^\s:/@"'`]+:%[sdv]@''',
+    # A short or ordinary throwaway password for a database on this computer. The same password on any other host is reported.
+    '''^mongodb(?:\+srv)?://[^\s:/@"'`]+:(?i:[a-z0-9]{1,6}|(?:test|dev|local|demo|example|my)?[-_]?(?:pass|password|passwd|pwd|secret|test|user|root|admin|postgres|mongo|example)[0-9]{0,3})@(?:localhost|127\.0\.0\.1|\[::1\]|host\.docker\.internal)(?:[:/?]|$)''',
+]
+
+[[rules]]
+id = "leas-postgres-uri-credentials"
+description = "PostgreSQL connection string with embedded credentials"
+regex = '''postgres(?:ql)?://[^\s:/@"'`]+:[^\s@"'`]+@[^\s"'`]+'''
+keywords = ["postgres"]
+
+[[rules.allowlists]]
+description = "Template references and obvious placeholders are not credentials"
+regexTarget = "match"
+regexes = [
+    # $NAME with an upper-case name.
+    '''^postgres(?:ql)?://[^\s:/@"'`]+:\$(?:[A-Z]*[0-9]{0,2}_)*(?:[A-Z]+[0-9]{0,2}|[0-9]{1,2})@''',
+    # ${NAME}, ${process.env.NAME}, {name}, ${encodeURIComponent(NAME)} and ${getPassword()}.
+    '''^postgres(?:ql)?://[^\s:/@"'`]+:\$?\{(?:[A-Za-z]*[0-9]{0,2}[_.])*(?:[A-Za-z]+[0-9]{0,2}|[0-9]{1,2})(?:\((?:(?:[A-Za-z]*[0-9]{0,2}[_.])*(?:[A-Za-z]+[0-9]{0,2}|[0-9]{1,2})(?:\(\))?)?\))?\}@''',
+    # {{NAME}} and ${{secrets.NAME}}.
+    '''^postgres(?:ql)?://[^\s:/@"'`]+:\$?\{\{(?:[A-Za-z]*[0-9]{0,2}[_.])*(?:[A-Za-z]+[0-9]{0,2}|[0-9]{1,2})\}\}@''',
+    # %NAME%.
+    '''^postgres(?:ql)?://[^\s:/@"'`]+:%(?:[A-Za-z]*[0-9]{0,2}[_.])*(?:[A-Za-z]+[0-9]{0,2}|[0-9]{1,2})%@''',
+    # <password> and <your-password>.
+    '''^postgres(?:ql)?://[^\s:/@"'`]+:<[A-Za-z]{1,11}(?:[_-][A-Za-z]{1,11})*>@''',
+    # [YOUR-PASSWORD].
+    '''^postgres(?:ql)?://[^\s:/@"'`]+:\[[A-Za-z]{1,11}(?:[_-][A-Za-z]{1,11})*\]@''',
+    # pass, password, changeme and xxx.
+    '''^postgres(?:ql)?://[^\s:/@"'`]+:(?i:pass|password|changeme|x{3,})@''',
+    # %s and %v, filled in by a printf-style call.
+    '''^postgres(?:ql)?://[^\s:/@"'`]+:%[sdv]@''',
+    # A short or ordinary throwaway password for a database on this computer. The same password on any other host is reported.
+    '''^postgres(?:ql)?://[^\s:/@"'`]+:(?i:[a-z0-9]{1,6}|(?:test|dev|local|demo|example|my)?[-_]?(?:pass|password|passwd|pwd|secret|test|user|root|admin|postgres|mongo|example)[0-9]{0,3})@(?:localhost|127\.0\.0\.1|\[::1\]|host\.docker\.internal)(?:[:/?]|$)''',
+]
+
+# A quoted value of 8 or more characters, or an unquoted value of 16 or more characters, after
+# "=" or ":". A quoted value may not start with "$" or "{" (a template reference). An unquoted
+# value is made of any characters except whitespace, quotes, backticks and parentheses, may not
+# start with "$" or "{", must start on the same line as the key (so an empty "PAYLOAD_SECRET="
+# never runs into the next line) and must end at whitespace, a quote, a backtick or the end of the
+# file. A parenthesis means code: z.string().min(16) and makeSecret() are not values.
+# The allowlist skips values that are visibly made up (words with "test" or "your" among them, counting
+# sequences, <PLACEHOLDER>) and two code shapes that the regex still lets through. It is tested against the
+# whole match: a member path such as process.env.PAYLOAD_SECRET or config?.secret.current (names
+# of letters and underscores, at most two digits at the end of a name, then "!", ";" or ","), and
+# a bare identifier of letters only that ends in ";" or "," after "=" or ":" and a space or a tab
+# (PAYLOAD_SECRET = someVeryLongVariableName;). A value with a digit, an underscore or any other
+# punctuation in it, or with no space after the operator (export PAYLOAD_SECRET=abc...xyz; node
+# server.js), is reported.
+[[rules]]
+id = "leas-payload-secret-literal"
+description = "Payload CMS secret assigned a literal value"
+regex = '''(?i)PAYLOAD_SECRET\s*[=:](?:\s*["'`][^\s"'`$\{][^\s"'`]{7,}|[ \t]*[^\s"'`$\{()][^\s"'`()]{15,}(?:[\s"'`]|$))'''
+keywords = ["payload_secret"]
+
+[[rules.allowlists]]
+description = "Member paths and identifier assignments are code, not secrets"
+regexTarget = "match"
+regexes = [
+    # process.env.NAME and config?.secret.current, with or without a trailing "!", ";" or ",".
+    '''(?i)^PAYLOAD_SECRET\s*[=:][ \t]*[A-Za-z_]+[0-9]{0,2}(?:\??\.[A-Za-z_]+[0-9]{0,2})+[!;,]*[\s"'`]?$''',
+    # someVeryLongVariableName; and someVeryLongVariableName, after a space.
+    '''(?i)^PAYLOAD_SECRET\s*[=:][ \t]+[A-Za-z]+[;,][\s"'`]?$''',
+    # test-secret-key and your-secret-here: ordinary words, one of which says that the value is made up.
+    '''(?i)^PAYLOAD_SECRET\s*[=:]\s*["'`]?(?:[a-z]{1,14}[-_])*(?:test|testing|example|sample|dummy|fake|mock|changeme|placeholder|your)(?:[-_](?:[a-z]{1,14}|[0-9]{1,3}))*[\s"'`]?$''',
+    # 1234567890abcdef.
+    '''(?i)^PAYLOAD_SECRET\s*[=:]\s*["'`]?(?:[a-z]{1,4}[._-])?(?:abcdefghijklmnopqrstuvwxyz|abcdefghijklmnop|abcdefghij|abcdefgh|abcdef|abcd|abc|def|ghi|0123456789|1234567890|123456789|12345678|1234567|123456|12345|1234|123|456|789)+[\s"'`]?$''',
+    # <NEW_RANDOM_64_CHAR_STRING>.
+    '''(?i)^PAYLOAD_SECRET\s*[=:]\s*["'`]?<(?:[a-z]{1,11}|[0-9]{1,3})(?:[ _-](?:[a-z]{1,11}|[0-9]{1,3}))*>[\s"'`]?$''',
+]

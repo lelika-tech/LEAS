@@ -1,0 +1,5 @@
+# LEAS neutral OSV-Scanner configuration.
+#
+# LEAS passes this file with --config so that no osv-scanner.toml inside the scanned
+# target can ignore vulnerabilities or packages. It deliberately contains no
+# IgnoredVulns, PackageOverrides or other settings.

@@ -1,0 +1,53 @@
+- node: Sites
+  children:
+  - node: http://127.0.0.1:58790
+    url: http://127.0.0.1:58790
+    method: GET
+    responseLength: 433
+    statusCode: 200
+    children:
+    - node: GET:/
+      url: http://127.0.0.1:58790/
+      method: GET
+      responseLength: 433
+      statusCode: 200
+    - node: GET:about
+      url: http://127.0.0.1:58790/about
+      method: GET
+      responseLength: 253
+      statusCode: 200
+    - node: GET:login
+      url: http://127.0.0.1:58790/login
+      method: GET
+      responseLength: 412
+      statusCode: 200
+    - node: "POST:login()(password,user)"
+      url: http://127.0.0.1:58790/login
+      method: POST
+      responseLength: 231
+      statusCode: 200
+      data: user=&password=
+    - node: GET:robots.txt
+      url: http://127.0.0.1:58790/robots.txt
+      method: GET
+      responseLength: 200
+      statusCode: 404
+    - node: GET:search(q)
+      url: http://127.0.0.1:58790/search?q=hello
+      method: GET
+      responseLength: 242
+      statusCode: 200
+    - node: GET:sitemap.xml
+      url: http://127.0.0.1:58790/sitemap.xml
+      method: GET
+      responseLength: 200
+      statusCode: 404
+    - node: static
+      url: http://127.0.0.1:58790/static
+      method: GET
+      children:
+      - node: GET:app.js
+        url: http://127.0.0.1:58790/static/app.js
+        method: GET
+        responseLength: 277
+        statusCode: 200

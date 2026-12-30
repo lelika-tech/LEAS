@@ -1,0 +1,295 @@
+# LEAS Baseline 2.0. External standards are cited by identifier and version only; no
+# external requirement text is copied. See docs/standards.md for sources and licensing.
+- id: LEAS-REL-001
+  category: release
+  description: Include a release history file in the source snapshot.
+  standard: {publisher: LEAS, document: LEAS Baseline, version: "2.0", control: LEAS-REL-001}
+  severity: medium
+  applies_when: []
+  method: release-notes
+  acceptance_criteria: [A root CHANGELOG.md exists and contains at least one byte.]
+  required_evidence: [Built-in observation of the file in the tested snapshot.]
+  release_blocking: true
+  retest_conditions: [application_changed, policy_changed]
+  risk_acceptance_max_days: 30
+  references:
+    - {publisher: NIST, document: SP 800-218 SSDF, version: "1.1", control: PS.3.1}
+- id: LEAS-DEP-001
+  category: dependencies
+  description: Include a dependency lockfile for a detected Node.js application.
+  standard: {publisher: LEAS, document: LEAS Baseline, version: "2.0", control: LEAS-DEP-001}
+  severity: high
+  applies_when: [Node.js]
+  method: node-lockfile
+  acceptance_criteria: [At least one supported root-level lockfile contains at least one byte.]
+  required_evidence: [Built-in observation of a supported lockfile in the tested snapshot.]
+  release_blocking: true
+  retest_conditions: [application_changed, policy_changed]
+  risk_acceptance_max_days: null
+  references:
+    - {publisher: NIST, document: SP 800-218 SSDF, version: "1.1", control: PW.4.1}
+    - {publisher: OWASP, document: Application Security Verification Standard, version: "5.0.0", control: v5.0.0-15.1.1}
+- id: LEAS-CTR-001
+  category: deployment
+  description: Include a container definition when Docker signals are present.
+  standard: {publisher: LEAS, document: LEAS Baseline, version: "2.0", control: LEAS-CTR-001}
+  severity: medium
+  applies_when: [Docker]
+  method: container-definition
+  acceptance_criteria: [A supported root-level Dockerfile or Compose definition contains at least one byte.]
+  required_evidence: [Built-in observation of a supported definition in the tested snapshot.]
+  release_blocking: true
+  retest_conditions: [application_changed, policy_changed]
+  risk_acceptance_max_days: 30
+- id: LEAS-OPS-001
+  category: deployment
+  description: Match the running deployment to the verified release artifact.
+  standard: {publisher: LEAS, document: LEAS Baseline, version: "2.0", control: LEAS-OPS-001}
+  severity: high
+  applies_when: []
+  method: deployed-identity
+  acceptance_criteria: [An authenticated deployment identity matches the tested artifact digest.]
+  required_evidence: [Trusted artifact digest and deployment attestation.]
+  release_blocking: false
+  retest_conditions: [application_changed, policy_changed]
+  risk_acceptance_max_days: null
+  references:
+    - {publisher: NIST, document: SP 800-218 SSDF, version: "1.1", control: PS.2.1}
+- id: LEAS-SEC-001
+  category: secrets
+  description: Keep credentials and other secrets out of the source snapshot.
+  standard: {publisher: LEAS, document: LEAS Baseline, version: "2.0", control: LEAS-SEC-001}
+  severity: high
+  applies_when: []
+  method: gitleaks
+  acceptance_criteria:
+    - Gitleaks with the LEAS configuration scans every file of the tested snapshot without Git history.
+    - No finding of any severity remains open; inline allow comments and ignore files are not honoured.
+  required_evidence:
+    - Completed scan by the hash-pinned registered Gitleaks executable.
+    - Redacted finding records (rule, file, line) without matched secret values.
+  release_blocking: true
+  retest_conditions: [application_changed, policy_changed, tool_changed]
+  risk_acceptance_max_days: 30
+  finding_threshold: info
+  references:
+    - {publisher: OWASP, document: Application Security Verification Standard, version: "5.0.0", control: v5.0.0-13.3.1}
+    - {publisher: MITRE, document: CWE, version: "5.1", control: CWE-798}
+    - {publisher: NIST, document: SP 800-218 SSDF, version: "1.1", control: PW.7.2}
+- id: LEAS-SAST-001
+  category: code
+  description: Detect high-risk insecure coding patterns in JavaScript and TypeScript source.
+  standard: {publisher: LEAS, document: LEAS Baseline, version: "2.0", control: LEAS-SAST-001}
+  severity: high
+  applies_when: [Node.js, JavaScript]
+  method: semgrep
+  acceptance_criteria:
+    - Semgrep runs offline with the packaged LEAS rules only (no registry rules, metrics off) over the tested snapshot. Test files (__tests__, __mocks__, *.test.* and *.spec.*) are not part of the application and are not checked for code patterns; they are checked for secrets.
+    - No finding of high or critical severity remains open.
+    - A project whose only code is in other languages cannot meet this requirement, because LEAS cannot read that code.
+  required_evidence:
+    - Completed scan by the hash-pinned registered Semgrep executable with every target file parsed.
+    - Redacted finding records (rule, file, line, CWE) without matched source text.
+  release_blocking: true
+  retest_conditions: [application_changed, policy_changed, tool_changed]
+  risk_acceptance_max_days: 30
+  finding_threshold: high
+  references:
+    - {publisher: OWASP, document: Application Security Verification Standard, version: "5.0.0", control: v5.0.0-1.2}
+    - {publisher: OWASP, document: Application Security Verification Standard, version: "5.0.0", control: v5.0.0-1.3.2}
+    - {publisher: MITRE, document: CWE, version: "5.1", control: CWE-79}
+    - {publisher: MITRE, document: CWE, version: "5.1", control: CWE-89}
+    - {publisher: MITRE, document: CWE, version: "5.1", control: CWE-78}
+    - {publisher: MITRE, document: CWE, version: "5.1", control: CWE-95}
+    - {publisher: MITRE, document: CWE, version: "5.1", control: CWE-22}
+    - {publisher: MITRE, document: CWE, version: "5.1", control: CWE-918}
+    - {publisher: MITRE, document: CWE, version: "5.1", control: CWE-601}
+    - {publisher: NIST, document: SP 800-218 SSDF, version: "1.1", control: PW.7.2}
+- id: LEAS-SCA-001
+  category: dependencies
+  description: Ship no dependency with a known vulnerability of high or critical severity.
+  standard: {publisher: LEAS, document: LEAS Baseline, version: "2.0", control: LEAS-SCA-001}
+  severity: high
+  applies_when: [Node.js]
+  method: osv-scanner
+  acceptance_criteria:
+    - OSV-Scanner checks every lockfile of the tested snapshot against the operator-maintained offline OSV database.
+    - No vulnerability of high or critical severity remains open; unscored advisories count as high and malicious packages as critical.
+  required_evidence:
+    - Completed scan by the hash-pinned registered OSV-Scanner executable in offline mode.
+    - Finding records with package, version and advisory identifiers.
+  release_blocking: true
+  retest_conditions: [application_changed, policy_changed, tool_changed]
+  risk_acceptance_max_days: 30
+  finding_threshold: high
+  references:
+    - {publisher: OWASP, document: Application Security Verification Standard, version: "5.0.0", control: v5.0.0-15.2.1}
+    - {publisher: MITRE, document: CWE, version: "5.1", control: CWE-1395}
+    - {publisher: NIST, document: SP 800-218 SSDF, version: "1.1", control: PW.4.4}
+    - {publisher: NIST, document: SP 800-218 SSDF, version: "1.1", control: RV.1.1}
+- id: LEAS-SBOM-001
+  category: dependencies
+  description: Produce a software bill of materials for the tested snapshot.
+  standard: {publisher: LEAS, document: LEAS Baseline, version: "2.0", control: LEAS-SBOM-001}
+  severity: medium
+  applies_when: [Node.js]
+  method: syft
+  acceptance_criteria:
+    - Syft produces a CycloneDX JSON SBOM of the tested snapshot that lists at least one component.
+    - The SBOM is retained in LEAS state, bound to the application version, and exportable with leas artifact.
+  required_evidence:
+    - Completed scan by the hash-pinned registered Syft executable.
+    - SHA-256 of the retained SBOM recorded in the evidence.
+  release_blocking: true
+  retest_conditions: [application_changed, policy_changed, tool_changed]
+  risk_acceptance_max_days: 30
+  finding_threshold: info
+  references:
+    - {publisher: OWASP, document: Application Security Verification Standard, version: "5.0.0", control: v5.0.0-15.1.2}
+    - {publisher: NIST, document: SP 800-218 SSDF, version: "1.1", control: PS.3.2}
+- id: LEAS-CTR-002
+  category: deployment
+  description: Avoid insecure container build configuration.
+  standard: {publisher: LEAS, document: LEAS Baseline, version: "2.0", control: LEAS-CTR-002}
+  severity: medium
+  applies_when: [Docker]
+  method: trivy-config
+  acceptance_criteria:
+    - Trivy misconfiguration scanning with its offline bundled checks covers every container definition in the tested snapshot.
+    - No misconfiguration of high or critical severity remains open.
+  required_evidence:
+    - Completed configuration scan by the hash-pinned registered Trivy executable.
+    - Finding records with check identifiers and file locations.
+  release_blocking: true
+  retest_conditions: [application_changed, policy_changed, tool_changed]
+  risk_acceptance_max_days: 30
+  finding_threshold: high
+  references:
+    - {publisher: CIS, document: Docker Benchmark, version: "1.6.0", control: "4.1"}
+    - {publisher: CIS, document: Docker Benchmark, version: "1.6.0", control: "4.6"}
+    - {publisher: CIS, document: Docker Benchmark, version: "1.6.0", control: "4.7"}
+    - {publisher: CIS, document: Docker Benchmark, version: "1.6.0", control: "4.9"}
+    - {publisher: CIS, document: Docker Benchmark, version: "1.6.0", control: "4.10"}
+    - {publisher: NIST, document: SP 800-218 SSDF, version: "1.1", control: PW.9.1}
+- id: LEAS-DAST-001
+  category: web
+  description: Serve the web application without passively observable security misconfiguration.
+  standard: {publisher: LEAS, document: LEAS Baseline, version: "2.0", control: LEAS-DAST-001}
+  severity: high
+  applies_when: [Next.js, React, Payload CMS]
+  method: zap-baseline
+  acceptance_criteria:
+    - OWASP ZAP spiders and passively scans the registered test environment without sending attacks.
+    - No alert of medium or higher risk remains open.
+  required_evidence:
+    - Completed passive scan by the hash-pinned registered ZAP installation against an operator-approved environment.
+    - Finding records with alert identifiers, URL paths and CWE identifiers.
+  release_blocking: true
+  retest_conditions: [application_changed, policy_changed, tool_changed, environment_changed]
+  risk_acceptance_max_days: 30
+  finding_threshold: medium
+  references:
+    - {publisher: OWASP, document: Web Security Testing Guide, version: "4.2", control: WSTG-CONF-07}
+    - {publisher: OWASP, document: Web Security Testing Guide, version: "4.2", control: WSTG-INFO-02}
+    - {publisher: OWASP, document: Web Security Testing Guide, version: "4.2", control: WSTG-SESS-02}
+    - {publisher: OWASP, document: Web Security Testing Guide, version: "4.2", control: WSTG-CLNT-09}
+    - {publisher: OWASP, document: Application Security Verification Standard, version: "5.0.0", control: v5.0.0-3.4}
+    - {publisher: OWASP, document: Application Security Verification Standard, version: "5.0.0", control: v5.0.0-3.3}
+    - {publisher: OWASP, document: API Security Top 10, version: "2023", control: API8:2023}
+    - {publisher: MITRE, document: CWE, version: "5.1", control: CWE-614}
+    - {publisher: MITRE, document: CWE, version: "5.1", control: CWE-1004}
+    - {publisher: MITRE, document: CWE, version: "5.1", control: CWE-1021}
+    - {publisher: NIST, document: SP 800-218 SSDF, version: "1.1", control: PW.8.2}
+- id: LEAS-DAST-002
+  category: web
+  description: Resist common injection attacks in an isolated test deployment.
+  standard: {publisher: LEAS, document: LEAS Baseline, version: "2.0", control: LEAS-DAST-002}
+  severity: high
+  applies_when: [Next.js, React, Payload CMS]
+  method: zap-active
+  acceptance_criteria:
+    - OWASP ZAP actively scans an isolated, disposable test environment after interactive operator approval.
+    - No alert of high or critical risk remains open.
+  required_evidence:
+    - Completed active scan by the hash-pinned registered ZAP installation with the approval recorded in the journal.
+    - Finding records with alert identifiers, URL paths and CWE identifiers.
+  release_blocking: false
+  retest_conditions: [application_changed, policy_changed, tool_changed, environment_changed]
+  risk_acceptance_max_days: 30
+  finding_threshold: high
+  references:
+    - {publisher: OWASP, document: Web Security Testing Guide, version: "4.2", control: WSTG-INPV-01}
+    - {publisher: OWASP, document: Web Security Testing Guide, version: "4.2", control: WSTG-INPV-05}
+    - {publisher: OWASP, document: Application Security Verification Standard, version: "5.0.0", control: v5.0.0-1.2}
+    - {publisher: MITRE, document: CWE, version: "5.1", control: CWE-79}
+    - {publisher: MITRE, document: CWE, version: "5.1", control: CWE-89}
+    - {publisher: NIST, document: SP 800-218 SSDF, version: "1.1", control: PW.8.2}
+- id: LEAS-E2E-001
+  category: web
+  description: Load every declared page of the web application without errors in a real browser.
+  standard: {publisher: LEAS, document: LEAS Baseline, version: "2.0", control: LEAS-E2E-001}
+  severity: medium
+  applies_when: [Next.js, React, Payload CMS]
+  method: playwright
+  acceptance_criteria:
+    - A headless browser driven by Playwright loads each environment path from the registered origin only.
+    - Every page responds below HTTP 400 without uncaught page errors or failed same-origin requests.
+  required_evidence:
+    - Completed browser run with the hash-pinned registered Playwright toolchain against an operator-approved environment.
+    - Finding records with LEAS categories and URL paths only; no page content.
+  release_blocking: true
+  retest_conditions: [application_changed, policy_changed, tool_changed, environment_changed]
+  risk_acceptance_max_days: 30
+  finding_threshold: info
+  references:
+    - {publisher: ISO/IEC, document: "25010", version: "2023", control: Functional suitability}
+    - {publisher: ISO/IEC, document: "25010", version: "2023", control: Reliability}
+    - {publisher: NIST, document: SP 800-218 SSDF, version: "1.1", control: PW.8.2}
+- id: LEAS-A11Y-001
+  category: accessibility
+  description: Meet automatically testable WCAG 2.2 level A and AA success criteria.
+  standard: {publisher: LEAS, document: LEAS Baseline, version: "2.0", control: LEAS-A11Y-001}
+  severity: medium
+  applies_when: [Next.js, React, Payload CMS]
+  method: axe-core
+  acceptance_criteria:
+    - axe-core runs in a headless browser on each environment path with WCAG 2.0, 2.1 and 2.2 A and AA rules.
+    - No violation of moderate (LEAS medium) or higher impact remains open; automated rules cover only part of WCAG.
+  required_evidence:
+    - Completed axe-core run with the hash-pinned registered Playwright toolchain against an operator-approved environment.
+    - Finding records with axe rule identifiers and URL paths only; no page content.
+  release_blocking: true
+  retest_conditions: [application_changed, policy_changed, tool_changed, environment_changed]
+  risk_acceptance_max_days: 30
+  finding_threshold: medium
+  references:
+    - {publisher: W3C, document: WCAG, version: "2.2", control: SC 1.1.1}
+    - {publisher: W3C, document: WCAG, version: "2.2", control: SC 1.3.1}
+    - {publisher: W3C, document: WCAG, version: "2.2", control: SC 1.4.3}
+    - {publisher: W3C, document: WCAG, version: "2.2", control: SC 2.1.1}
+    - {publisher: W3C, document: WCAG, version: "2.2", control: SC 2.4.2}
+    - {publisher: W3C, document: WCAG, version: "2.2", control: SC 2.4.4}
+    - {publisher: W3C, document: WCAG, version: "2.2", control: SC 2.5.8}
+    - {publisher: W3C, document: WCAG, version: "2.2", control: SC 3.1.1}
+    - {publisher: W3C, document: WCAG, version: "2.2", control: SC 3.3.2}
+    - {publisher: W3C, document: WCAG, version: "2.2", control: SC 4.1.2}
+    - {publisher: ISO/IEC, document: "25010", version: "2023", control: Interaction capability}
+- id: LEAS-PERF-001
+  category: performance
+  description: Keep response times and error rates within operator-set limits under load.
+  standard: {publisher: LEAS, document: LEAS Baseline, version: "2.0", control: LEAS-PERF-001}
+  severity: medium
+  applies_when: [Next.js, React, Payload CMS]
+  method: k6
+  acceptance_criteria:
+    - k6 applies the registered virtual users and duration to the isolated test environment after interactive operator approval.
+    - The 95th percentile response time and the error rate stay within the registered thresholds.
+  required_evidence:
+    - Completed k6 run by the hash-pinned registered executable with the approval recorded in the journal.
+    - Threshold results as findings; no response bodies.
+  release_blocking: false
+  retest_conditions: [application_changed, policy_changed, tool_changed, environment_changed]
+  risk_acceptance_max_days: 30
+  finding_threshold: info
+  references:
+    - {publisher: ISO/IEC, document: "25010", version: "2023", control: Performance efficiency}

@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="{{ csp }}">
+<meta name="referrer" content="no-referrer">
+<title>LEAS verification report</title>
+<style>{{ css }}</style>
+</head>
+<body id="top">
+{% set coverage = report.scanner_coverage %}
+{% set completed = coverage.completed | length %}
+{% set applicable = completed + (coverage.pending | length) %}
+{% macro guidance(result) %}
+  {% set auth = authorizations.get(result.requirement.method) %}
+  {% if result.reason_code == 'missing_evaluator' %}
+    This check is planned but unavailable. Registration cannot enable it. Verify deployment identity separately.
+  {% elif result.reason_code == 'scope_lost' %}
+    A technology disappeared from discovery. Compare the release contents with the intended scope before continuing.
+  {% elif result.state == 'not_applicable' %}
+    Confirm the technology really is absent. An out-of-scope check is not a pass.
+  {% elif result.state == 'risk_accepted' %}
+    Review the exception before expiry. The underlying failure or gap is not fixed.
+  {% elif result.state == 'passed' %}
+    The criteria below were met for this snapshot. Recheck after relevant changes.
+  {% else %}
+    {% if result.state == 'failed' %}
+      The check finished but did not meet its criteria. Review the evidence below and verify any corrections.
+    {% elif result.reason_code == 'tool_failed' %}
+      The tool did not finish successfully. Have the operator check its installation and execution limits.
+    {% elif result.reason_code == 'tool_unavailable' %}
+      Have the operator verify the registered tool and its version before collecting evidence again.
+    {% elif result.reason_code == 'missing_coverage' %}
+      Coverage is incomplete. Account for the missing inputs before relying on this check.
+    {% elif result.state == 'stale' %}
+      Replace the old result with evidence for this snapshot and policy.
+    {% elif result.state == 'not_tested' %}
+      Collect the required evidence for this check.
+    {% endif %}
+    {% if auth == 'active' %}
+      Active testing requires an isolated environment and separate operator approval.
+    {% elif auth == 'passive' %}
+      Ask the operator to confirm a matching build and registered test environment (<code>--env</code>).
+    {% elif auth == 'local' and not (result.verification_methods | selectattr('available') | list) %}
+      Ask the operator to check tool availability in <code>leas doctor</code>.
+    {% endif %}
+  {% endif %}
+{% endmacro %}
+<header>
+  <a class="skip" href="#overview">Skip to results</a>
+  <div class="brand"><b>LEAS</b><h1>Verification report</h1></div>
+  <div class="mode">{% if live %}Live view &middot; Read-only <a href="{{ live }}">Refresh</a>{% else %}Saved view &middot; {{ generated_at[:16] | replace('T', ' ') }} UTC{% endif %}</div>
+</header>
+<main>
+  <nav aria-label="Report sections">
+    <a href="#overview">Result</a>{% if plan %}<a href="#plan">What to fix</a>{% endif %}<a href="#checked">What was checked</a>
+    <a href="#results">Counts</a><a href="#actions">Release blockers</a>
+    <a href="#requirements">Checks</a><a href="#findings">Records</a><a href="#snapshot">Scope</a>
+  </nav>
+  <section id="overview" class="hero {{ 'allowed' if decision.allowed else 'denied' }}" aria-label="Release gate">
+    <strong class="verdict">Release gate: {{ 'ALLOWED' if decision.allowed else 'DENIED' }}</strong>
+    {% if decision.allowed and report.not_checked %}
+      <h2>Passed, but LEAS could not read all of this code</h2>
+      <p>Every required check is resolved. Somebody still has to look at: {{ report.not_checked | join(", ") }}.</p>
+    {% elif decision.allowed and decision.accepted_risks %}
+      <h2>Allowed, with risks a person accepted</h2>
+      <p>Not every check passed. This applies only to the current snapshot and policy. Review the accepted risks and the exclusions before deployment.</p>
+    {% elif decision.allowed %}
+      <h2>All required checks are resolved</h2>
+      <p>This applies only to the current snapshot and policy. Review exclusions and any accepted risks before deployment.</p>
+    {% elif blocker_counts['stale'] == blockers | length %}
+      <h2>Required results are out of date</h2>
+      <p>{% if blockers | length == 1 %}One required check needs fresh evidence. It has not been marked failed.{% else %}All {{ blockers | length }} blockers need fresh evidence. This does not mean {{ blockers | length }} checks failed.{% endif %}</p>
+      {% if blockers | map(attribute='reason') | unique | list | length == 1 and blockers[0].reason %}<p>{{ blockers[0].reason }}</p>{% endif %}
+    {% elif plan %}
+      <h2>Not ready yet: {{ plan | length }} thing{{ '' if plan | length == 1 else 's' }} to work through</h2>
+      <p>LEAS sorted {{ plan | sum(attribute='records') }} findings into {{ plan | length }} group{{ '' if plan | length == 1 else 's' }}, most urgent first. Each one says why it matters, how to fix it and where it is.</p>
+    {% elif blocker_counts['failed'] %}
+      <h2>{{ blocker_counts['failed'] }} required check{{ '' if blocker_counts['failed'] == 1 else 's' }} failed</h2>
+      <p>At least one completed check did not meet the release criteria. Review failures separately from missing evidence.</p>
+    {% elif no_code_results %}
+      <h2>Not checked: no code scanner returned results</h2>
+      <p>Zero findings does not mean the code passed. Review the blockers below, then run the checks again.</p>
+    {% else %}
+      <h2>Required evidence is incomplete</h2>
+      <p>LEAS cannot approve this snapshot. A missing result is not a confirmed defect.</p>
+    {% endif %}
+    {% if plan %}<a class="primary" href="#plan">Show me what to fix &darr;</a>
+    {% elif blockers %}<a class="primary" href="#actions">Review {{ blockers | length }} release blocker{{ '' if blockers | length == 1 else 's' }} &darr;</a>{% endif %}
+    {% if decision.accepted_risks %}<p>Accepted risks in effect: {{ decision.accepted_risks | join(", ") }}. Acceptance does not fix a failure or complete an unfinished check.</p>{% endif %}
+    {% if fresh %}<p>{{ fresh }}</p>{% endif %}
+    <div class="metrics">
+      <a href="#requirements"><b>{{ blocker_counts['failed'] }}</b>Required checks with problems</a>
+      <a href="#coverage"><b>{{ completed }} / {{ applicable }}</b>Scanner checks finished</a>
+      <a href="#results"><b>{{ current_count }}</b>Findings now</a>
+      <a href="#results"><b>{{ historical_count }}</b>Older findings to recheck</a>
+    </div>
+  </section>
+  {% if plan %}
+  <section id="plan">
+    <h2>What to fix, most urgent first</h2>
+    <p class="note">Work from the top. A scanner can be wrong, so look at each place before you change it.</p>
+    {% if git and git.places %}
+    <p class="warning">&ldquo;{{ not_in_git }}&rdquo;: {{ git.files }} file{{ '' if git.files == 1 else 's' }} with findings {{ 'is' if git.files == 1 else 'are' }} not tracked by Git. A push does not share such files unless someone adds them, but they are still on this computer and in every copy of this folder. Fix them too.</p>
+    {% elif git and git.state == 'unknown' %}
+    <p class="note">Git: {{ git.reason or 'the Git index could not be read.' }} So LEAS cannot mark which files are {{ not_in_git }}.</p>
+    {% endif %}
+    {% for action in plan %}
+    <article class="panel fix">
+      <h3><span class="number">{{ loop.index }}</span> {{ action.title }}</h3>
+      <p><span class="badge v-{{ action.severity }}">{{ action.severity }}</span> <span class="badge">{{ action.records }} finding{{ '' if action.records == 1 else 's' }}</span>{% if action.required %} <span class="badge">Required for release</span>{% endif %}</p>
+      <p>{{ action.why }}</p>
+      <h4>How to fix it</h4>
+      <ol>{% for step in action['steps'] %}<li>{{ step }}</li>{% endfor %}</ol>
+      <details{{ ' open' if action['items'] | length <= 6 and action.records <= 12 }}>
+        <summary>Show all {{ action['items'] | length }} item{{ '' if action['items'] | length == 1 else 's' }} and where they are</summary>
+        <ul class="items">
+        {% for item in action['items'] %}
+          <li><span class="badge v-{{ item.severity }}">{{ item.severity }}</span> <strong><bdi>{{ item.what }}</bdi></strong>
+            {% if item.fix %}<span class="sub"><bdi>{{ item.fix }}</bdi></span>{% endif %}
+            {% for where in item.where[:50] %}<code><bdi>{{ where }}</bdi></code>{% if git and where in git.places %} <span class="badge">{{ not_in_git }}</span>{% endif %}{{ ', ' if not loop.last }}{% endfor %}
+            {% if item.where | length > 50 %}<span class="sub">and {{ item.where | length - 50 }} more in the full list below</span>{% endif %}</li>
+        {% endfor %}
+        </ul>
+      </details>
+    </article>
+    {% endfor %}
+  </section>
+  {% endif %}
+  <section id="checked">
+    <h2>What was checked</h2>
+    <div class="panel">
+      <ul class="items plain">
+      {% for result, label, color in plain_checks %}
+        <li><a href="#check-{{ result.requirement.id }}">{{ names[result.requirement.id] }}</a>
+          <span class="badge s-{{ color }}">{{ label }}</span>{% if result.requirement.release_blocking %} <span class="sub">Required for release</span>{% endif %}</li>
+      {% endfor %}
+      </ul>
+      <p class="note">Only Passed means passed. &ldquo;Needs the running website&rdquo; checks cannot be done by reading code; they need a test copy of the site.</p>
+      {% if report.not_checked %}<p class="warning">Not checked, because LEAS cannot read it: {{ report.not_checked | join(", ") }}.</p>{% endif %}
+      <p class="note">Git history is never checked. A key that was ever committed is still in the history, even after the line is deleted.</p>
+      <p class="note">This report covers the folder as it was on disk, including files that are not in Git, such as logs. Before a release, also scan a fresh clone of your repository.</p>
+    </div>
+  </section>
+  <p class="divider">Everything below is the evidence behind this result, for reviewers.</p>
+  <section id="results">
+    <h2>What was found?</h2>
+    <p class="note">These are scanner reports, not confirmed vulnerabilities. Counts refer to records, not unique defects. Keep this report private.</p>
+    <div class="columns">
+    {% for key, title in [('current', 'Current open'), ('historical', 'Historical open')] %}
+      {% set counts = groups[key] %}
+      <article class="panel {{ key }}">
+        <h3>{{ title }}: {{ counts.total() }}</h3>
+        {% if key == 'current' %}
+          {% if counts %}
+          <p>Reported for these files. A partial result can show problems, but the check is still incomplete.</p>
+          {% for severity, count in current_findings %}<span class="badge v-{{ severity }}">{{ count }} {{ severity }}</span> {% endfor %}
+          {% elif not completed %}<p>No current completed scanner evidence. Zero findings here does not mean the project is clean.</p>
+          {% elif coverage.pending %}<p>No open findings in the completed checks. Other checks are still pending, so this is not an all-clear.</p>
+          {% else %}<p>No open findings in the completed checks. This only covers the tested scope.</p>{% endif %}
+          {% if inventory and inventory.findings %}
+          <p class="inset"><strong>{{ "{:,}".format(inventory.findings.coverage) }} package entries inventoried</strong><br>Syft lists packages. This is not a count of vulnerabilities or a dependency safety verdict.</p>
+          {% endif %}
+        {% elif counts %}
+          <p>Previously reported, not verified now. These records are neither confirmed present nor marked fixed. Select a category to see its records.</p>
+        {% else %}<p>No open records are waiting for reconfirmation.</p>{% endif %}
+        {% for id, count in counts.most_common() %}
+          <a class="category" href="#records-{{ key }}-{{ id }}"><span>{{ names.get(id, id) }}</span><b>{{ count }} &rarr;</b></a>
+        {% endfor %}
+      </article>
+    {% endfor %}
+    </div>
+    <p class="note">{{ resolved_count }} resolved records are kept separately. <a href="#findings">Browse all records</a></p>
+  </section>
+  <section id="actions">
+    <h2>What should I do next?</h2>
+    <div class="panel">
+      {% if blockers %}
+        <h3>Release blockers</h3>
+        <p>Choose a blocker, then expand <strong>Pass criteria and evidence</strong>. Compare those criteria with the recorded result before changing the application.</p>
+        {% for result in blockers | sort(attribute='state') %}
+          {% set id = result.requirement.id %}
+          <a class="action" href="#check-{{ id }}"><span class="badge s-{{ result.state }}">{{ state_labels[result.state] }}</span>
+            <span><strong>{{ names[id] }}</strong><span class="sub">{{ result.reason or result.requirement.description }}</span></span>
+            <span>Review &rarr;</span></a>
+        {% endfor %}
+      {% else %}<h3>No release blockers</h3>{% endif %}
+      {% if next_step.next %}
+        {% set pending = next_step.next %}
+        <div class="inset"><strong>Next unresolved check: <a href="#check-{{ pending.requirement.id }}">{{ names[pending.requirement.id] }}</a></strong>
+        {% if pending.requirement.id not in decision.blockers %} (non-blocking){% endif %}
+        <p>{{ guidance(pending) }}</p></div>
+      {% else %}<p>Every requirement is resolved.</p>{% endif %}
+      <p>After evidence is updated, check the gate again. {% if live %}Refresh this view to read the latest results. Refresh does not run checks.{% else %}Generate a new report to see changes. This saved copy will not update.{% endif %}</p>
+    </div>
+  </section>
+  <section id="coverage">
+    <h2>Scanner coverage: {{ 'none' if not applicable else 'incomplete' if coverage.pending else 'complete' }}</h2>
+    <div class="panel">
+      {% if applicable %}
+        <strong>{{ completed }} of {{ applicable }} applicable scanner requirements completed.</strong> Completed does not mean passed.
+        <progress aria-label="Completed scanner requirements" value="{{ completed }}" max="{{ applicable }}"></progress>
+        {% if coverage.completed %}<p><b>Completed:</b> {% for id in coverage.completed %}{{ names.get(id, id) }}{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+        {% if coverage.pending %}<p><b>Pending:</b> {% for id in coverage.pending %}{{ names.get(id, id) }}{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+      {% else %}<strong>0 of 0 completed.</strong> No applicable scanner requirements. Check that discovery recognized the technologies you ship.{% endif %}
+      <p class="note">Built-in file checks are separate. Coverage counts current results, not tools launched on the last run.</p>
+    </div>
+  </section>
+  <section id="requirements">
+    <h2>Checks and evidence</h2>
+    <p class="note">Failed means the criteria were not met. Blocked means LEAS could not finish the check. Stale means an earlier result is no longer valid.</p>
+    <div class="states">{% for state, label, count in state_counts %}<span class="badge s-{{ state }}">{{ count }} {{ label }}</span>{% endfor %}</div>
+    <div class="filters" role="group" aria-label="Requirement filter">
+      <input type="radio" name="rq" id="rq-all" checked><label for="rq-all">All ({{ report.requirements | length }})</label>
+      <input type="radio" name="rq" id="rq-open"><label for="rq-open">Unresolved ({{ unresolved }})</label>
+      <input type="radio" name="rq" id="rq-blocking"><label for="rq-blocking">Blocking the gate ({{ blockers | length }})</label>
+    </div>
+    {% for result in report.requirements %}
+      {% set req = result.requirement %}
+      {% set e = result.evidence %}
+      <article id="check-{{ req.id }}" class="check{{ ' resolved' if result.state in resolved_states }}{{ ' blocking' if req.id in decision.blockers }}">
+        <h3><span class="badge s-{{ result.state }}">{{ state_labels[result.state] }}</span> {{ names[req.id] }}</h3>
+        <span class="sub">{{ req.id }} &middot; {{ 'Required' if req.release_blocking else 'Non-blocking' }} &middot; {{ req.severity }} priority</span>
+        {% if result.reason %}<p>{{ result.reason }}</p>{% endif %}
+        <p>{{ guidance(result) }}</p>
+        {% for key in ['current', 'historical'] %}
+          {% if groups[key][req.id] %}<a class="related" href="#records-{{ key }}-{{ req.id }}">{{ groups[key][req.id] }} {{ key }} open records &rarr;</a>{% endif %}
+        {% endfor %}
+        {% if result.risk_acceptance %}<p>Justification: {{ result.risk_acceptance.justification }} (approved by {{ result.risk_acceptance.approver }}, expires {{ result.risk_acceptance.expires_at.isoformat() }})</p>{% endif %}
+        <details>
+          <summary>Pass criteria and evidence</summary>
+          <p>{{ req.description }}</p>
+          <div class="columns">
+            <div><b>How to pass</b><ul>{% for item in req.acceptance_criteria %}<li>{{ item }}</li>{% endfor %}</ul></div>
+            <div><b>Evidence required</b><ul>{% for item in req.required_evidence %}<li>{{ item }}</li>{% endfor %}</ul></div>
+          </div>
+          <p>{% for method in result.verification_methods %}<code>{{ method.id }}</code> &middot; {{ 'available' if method.available else 'unavailable' }} {% endfor %}
+          {% if result.reason_code %}&middot; <code>{{ result.reason_code }}</code>{% endif %}</p>
+          {% if e %}
+          <p>Observation: {{ e.observation }} &middot; {{ e.collected_at.isoformat() }}
+            {% if e.tool_run %}<br>{{ e.tool_run.tool }} {{ e.tool_run.version }}{% if e.tool_run.environment %} against {{ e.tool_run.environment }}{% endif %}
+            &middot; {{ e.tool_run.duration_ms }} ms{% if e.tool_run.exit_code is not none %} &middot; Tool exit {{ e.tool_run.exit_code }}{% endif %}{% endif %}
+            {% if e.findings %}<br>Findings: {{ e.findings.critical }} critical, {{ e.findings.high }} high, {{ e.findings.medium }} medium, {{ e.findings.low }} low, {{ e.findings.info }} info; coverage {{ e.findings.coverage }}{% endif %}</p>
+          {% else %}<p>No current evidence.</p>{% endif %}
+          <p class="note">{{ req.standard.publisher }} {{ req.standard.document }} {{ req.standard.version }} {{ req.standard.control }}</p>
+        </details>
+        {% set kept = summaries.get(req.id) %}
+        {% if kept %}
+        <details class="kept">
+          <summary>Why this check did not finish</summary>
+          <p class="note">LEAS kept this summary when the scan could not cover everything. It names files, lines and rules, never their content. It is not a result: the check never counts as passed until it finishes.</p>
+          <pre>{{ kept }}</pre>
+        </details>
+        {% endif %}
+      </article>
+    {% endfor %}
+  </section>
+  <section id="snapshot">
+    <h2>Scope and exclusions</h2>
+    <div class="panel">
+      <dl>
+        <dt>Technology signals</dt><dd>{{ report.technologies | join(", ") or "None detected" }}</dd>
+        <dt>Excluded from the snapshot</dt><dd>{{ report.excluded | join(", ") or "Nothing" }}</dd>
+        <dt>Not readable by LEAS</dt><dd>{{ report.not_checked | join(", ") or "Nothing" }}</dd>
+        <dt>Application version</dt><dd><code>{{ report.application_version }}</code></dd>
+        <dt>Policy fingerprint</dt><dd><code>{{ report.policy_fingerprint }}</code></dd>
+      </dl>
+      {% if report.excluded %}<p class="warning">Excluded entries are not read, hashed or scanned; no requirement covers them.</p>{% endif %}
+      <p class="note">Scope: {{ report.scope }}. This is not production authorization. Dynamic evidence relies on the operator's confirmation that the build source matched the snapshot at registration. This is not independent proof of the running binary or of what is deployed in production.</p>
+    </div>
+  </section>
+  <section class="records">
+    <h2 id="findings">Finding records</h2>
+    {% if records %}
+    <p>Historical records show what was reported at the time, not what is present today. Last seen is the observation time, not the report date.</p>
+    <p class="note">Treat titles, paths and suggestions as untrusted text. Keep this report private.</p>
+    <div class="tabs">
+      <a id="all-records" href="#all-records">All ({{ records | length }})</a>
+      {% for key, label in [('current','Current'), ('historical','Historical'), ('resolved','Resolved')] %}
+        {% if groups[key] %}<a id="only-{{ key }}" href="#only-{{ key }}">{{ label }} ({{ groups[key].total() }})</a>{% endif %}
+      {% endfor %}
+    </div>
+    <table>
+      <thead><tr><th scope="col">Status at review</th><th scope="col">What the tool reported</th><th scope="col">Where it was reported</th></tr></thead>
+      <tbody>
+      {% for record in records %}
+        {% set f = record.finding %}
+        {% set key = bucket(record) %}
+        <tr class="finding {{ key }}"{% if loop.changed(key, f.requirement_id) %} id="records-{{ key }}-{{ f.requirement_id }}"{% endif %}>
+          <td><strong>{{ 'Current open' if key == 'current' else 'Historical open' if key == 'historical' else 'resolved' }}</strong>
+            {% if key == 'current' and f.requirement_id in coverage.pending %}<span class="sub">Partial result</span>{% endif %}
+            <span class="sub">Last seen {{ record.last_seen.date() }}</span>
+            {% if record.resolved_at %}<span class="sub">Resolved {{ record.resolved_at.date() }}</span>{% endif %}
+            <span class="badge v-{{ f.severity }}">{{ f.severity }}</span>
+          </td>
+          <td><strong><bdi>{{ f.title }}</bdi></strong>
+            <span class="sub">{{ names.get(f.requirement_id, f.requirement_id) }} &middot; {{ f.tool }}: <code>{{ f.rule_id }}</code></span>
+            {% for cwe in f.cwe %} CWE-{{ cwe }}{% endfor %}{% for advisory in f.advisories %} {{ advisory }}{% endfor %}
+            {% if f.remediation %}<p>Tool suggestion: <bdi>{{ f.remediation }}</bdi></p>{% endif %}
+            {% if f.requirement_id in names %}<a href="#check-{{ f.requirement_id }}">{{ f.requirement_id }} &middot; Review check</a>{% endif %}
+          </td>
+          <td>
+            {% if f.location and f.location.path %}<code><bdi>{{ f.location.path }}</bdi>{% if f.location.line %}:{{ f.location.line }}{% endif %}</code><br>{% endif %}
+            {% if f.location and f.location.url_path %}<code><bdi>{{ f.location.url_path }}</bdi></code><br>{% endif %}
+            {% if f.package %}<code>{{ f.package.ecosystem }}/{{ f.package.name }}{% if f.package.version %}@{{ f.package.version }}{% endif %}</code>
+            {% elif not f.location or not (f.location.path or f.location.url_path) %}No location recorded{% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<p>No findings are recorded. Check scanner coverage before drawing conclusions.</p>{% endif %}
+  </section>
+  <a class="back" href="#top">Back to overview &uarr;</a>
+</main>
+<footer>Generated by LEAS {{ leas_version }} at {{ generated_at }}. Self-contained: no scripts, fonts or network requests.</footer>
+</body>
+</html>

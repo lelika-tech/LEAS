@@ -1,0 +1,23 @@
+{
+  "tool": "syft",
+  "version": "1.58.0",
+  "source": "C:/leas-capture/scratch/syft/capture/no-dependencies/src",
+  "files": [
+    "README.md",
+    "package.json"
+  ],
+  "exit_code": 0,
+  "argv": [
+    "syft.exe",
+    "scan",
+    "dir:C:\\leas-capture\\scratch\\syft\\capture\\no-dependencies\\src",
+    "--config",
+    "C:\\leas-capture\\scratch\\syft\\capture\\no-dependencies\\work\\leas-syft.yaml",
+    "--source-name",
+    "snapshot",
+    "--output",
+    "cyclonedx-json=C:\\leas-capture\\scratch\\syft\\capture\\no-dependencies\\work\\sbom.cdx.json",
+    "--quiet"
+  ],
+  "captured_at": "2026-12-26T23:54:20+00:00"
+}

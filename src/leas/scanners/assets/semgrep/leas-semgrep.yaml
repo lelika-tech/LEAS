@@ -1,0 +1,3651 @@
+# LEAS-authored Semgrep rules for JavaScript and TypeScript (Node.js, Next.js, React,
+# Payload CMS, MongoDB and PostgreSQL code). Written for LEAS; no Semgrep Registry rules
+# are bundled or fetched. Every rule carries a fixed LEAS title, severity, CWE and
+# remediation in its metadata; LEAS never reports matched source text.
+rules:
+  - id: leas-js-code-injection-eval
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Code is evaluated from a non-literal value with eval or the Function constructor.
+    metadata:
+      cwe: ["CWE-95"]
+      leas_severity: high
+      leas_title: Code is evaluated from a non-literal value with eval or the Function constructor.
+      leas_remediation: Do not evaluate dynamic strings as code; use a lookup table, JSON.parse or a safe parser instead.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: eval($CODE)
+              - pattern: window.eval($CODE)
+              - pattern: globalThis.eval($CODE)
+          - pattern-not: eval("...")
+          - pattern-not: window.eval("...")
+          - pattern-not: globalThis.eval("...")
+      - patterns:
+          - pattern-either:
+              - pattern: new Function(..., $CODE)
+              - pattern: Function(..., $CODE)
+          - pattern-not: new Function(..., "...")
+          - pattern-not: Function(..., "...")
+
+  - id: leas-node-command-injection-exec
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: A shell command contains text that may come from outside.
+    metadata:
+      cwe: ["CWE-78"]
+      leas_severity: high
+      leas_title: A shell command contains text that may come from outside.
+      leas_remediation: Use execFile or spawn with a fixed program and an argument array, and validate every argument against an allow-list.
+    # Only a command that contains data from outside is reported. Fixed text, the program's own paths and
+    # numbers cannot carry a second command.
+    mode: taint
+    # A default value must not make a parameter look like fixed text.
+    options: {constant_propagation: false}
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  function $FUNC(..., $PARAM, ...) { ... }
+              - pattern-inside: |
+                  function (..., $PARAM, ...) { ... }
+              - pattern-inside: |
+                  (..., $PARAM, ...) => { ... }
+              - pattern-inside: (..., $PARAM, ...) => $BODY
+              - pattern-inside: |
+                  class $CLASS { ... $FUNC(..., $PARAM, ...) { ... } ... }
+          # The items of a list are as safe as the list itself, which is tracked on its own.
+          - pattern-not-inside: $LIST.$EACH((..., $PARAM, ...) => ..., ...)
+          - pattern-not-inside: |
+              $LIST.$EACH(function (..., $PARAM, ...) { ... }, ...)
+          # A helper that this file calls with fixed text. Its other calls are checked where they are made.
+          - pattern-not-inside: |
+              function $FUNC(..., $PARAM, ...) { ... }
+              ...
+              $FUNC("...", ...)
+          # A parameter declared as a number. Data from outside is still followed where it is read.
+          - pattern-not-inside: |
+              function $FUNC(..., $PARAM: number, ...) { ... }
+          - pattern-not-inside: |
+              function (..., $PARAM: number, ...) { ... }
+          - pattern-not-inside: |
+              (..., $PARAM: number, ...) => { ... }
+          - pattern-not-inside: '(..., $PARAM: number, ...) => $BODY'
+          - pattern-not-inside: |
+              class $CLASS { ... $FUNC(..., $PARAM: number, ...) { ... } ... }
+          - focus-metavariable: $PARAM
+      # Destructured parameters with a written-out type or a default value. Semgrep does not follow these from the
+      # declaration, and in larger files not by name either, so every use is found by comparing the text.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  function $FUNC({..., $PARAM, ...}: $TYPE) { ... }
+              - pattern-inside: |
+                  function $FUNC($FIRST, {..., $PARAM, ...}: $TYPE) { ... }
+              - pattern-inside: |
+                  ({..., $PARAM, ...}: $TYPE) => { ... }
+              - pattern-inside: |
+                  ($FIRST, {..., $PARAM, ...}: $TYPE) => { ... }
+              - pattern-inside: |
+                  ({..., $PARAM, ...}: $TYPE) => $BODY
+              - pattern-inside: |
+                  ($FIRST, {..., $PARAM, ...}: $TYPE) => $BODY
+              - pattern-inside: |
+                  function $FUNC({..., $PARAM = $DEFAULT, ...}: $TYPE) { ... }
+              - pattern-inside: |
+                  function $FUNC({..., $PARAM = $DEFAULT, ...}) { ... }
+              - pattern-inside: |
+                  function $FUNC($FIRST, {..., $PARAM = $DEFAULT, ...}: $TYPE) { ... }
+              - pattern-inside: |
+                  function $FUNC($FIRST, {..., $PARAM = $DEFAULT, ...}) { ... }
+              - pattern-inside: |
+                  ({..., $PARAM = $DEFAULT, ...}: $TYPE) => { ... }
+              - pattern-inside: |
+                  ({..., $PARAM = $DEFAULT, ...}) => { ... }
+              - pattern-inside: |
+                  ($FIRST, {..., $PARAM = $DEFAULT, ...}: $TYPE) => { ... }
+              - pattern-inside: |
+                  ($FIRST, {..., $PARAM = $DEFAULT, ...}) => { ... }
+              - pattern-inside: |
+                  ({..., $PARAM = $DEFAULT, ...}: $TYPE) => $BODY
+              - pattern-inside: |
+                  ({..., $PARAM = $DEFAULT, ...}) => $BODY
+              - pattern-inside: |
+                  ($FIRST, {..., $PARAM = $DEFAULT, ...}: $TYPE) => $BODY
+              - pattern-inside: |
+                  ($FIRST, {..., $PARAM = $DEFAULT, ...}) => $BODY
+          - pattern: $USE
+          - metavariable-comparison:
+              comparison: str($USE) == str($PARAM)
+      # Data from outside: requests, downloads, files and parsed text.
+      - pattern-either:
+          - pattern: await $RESPONSE.json()
+          - pattern: await $RESPONSE.text()
+          - pattern: await $RESPONSE.formData()
+          - pattern: $RESPONSE.json()
+          - pattern: JSON.parse(...)
+          - pattern: $FS.readFileSync(...)
+          - pattern: readFileSync(...)
+          - pattern: await $FS.readFile(...)
+          - pattern: await readFile(...)
+          - patterns:
+              - pattern: $REQ.$PART
+              - metavariable-regex:
+                  metavariable: $REQ
+                  regex: ^(req|request)$
+              - metavariable-regex:
+                  metavariable: $PART
+                  regex: ^(body|query|params|cookies|headers|url|nextUrl)$
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: Number(...)
+          - pattern: parseInt(...)
+          - pattern: parseFloat(...)
+          - pattern: Number.parseInt(...)
+          - pattern: Number.parseFloat(...)
+          - pattern: Boolean(...)
+          - patterns:
+              - pattern: Math.$ROUND(...)
+          # Arithmetic other than + always gives a number; + may join text.
+          - pattern: $A * $B
+          - pattern: $A / $B
+          - pattern: $A - $B
+          - pattern: $A % $B
+          - pattern: $A ** $B
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $CP = require($MOD)
+                          ...
+                      - pattern-inside: |
+                          import $CP from $MOD
+                          ...
+                      - pattern-inside: |
+                          import * as $CP from $MOD
+                          ...
+                  - pattern-either:
+                      - pattern: $CP.exec($CMD, ...)
+                      - pattern: $CP.execSync($CMD, ...)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          import { $FN } from $MOD
+                          ...
+                      - pattern-inside: |
+                          { ..., $FN, ... } = require($MOD)
+                          ...
+                  - pattern: $FN($CMD, ...)
+                  - metavariable-regex:
+                      metavariable: $FN
+                      regex: ^(exec|execSync)$
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          import { $IMPORTED as $FN } from $MOD
+                          ...
+                      - pattern-inside: |
+                          { ..., $IMPORTED: $FN, ... } = require($MOD)
+                          ...
+                  - pattern: $FN($CMD, ...)
+                  - metavariable-regex:
+                      metavariable: $IMPORTED
+                      regex: ^(exec|execSync)$
+              - pattern: require($MOD).exec($CMD, ...)
+              - pattern: require($MOD).execSync($CMD, ...)
+              # A promisified exec (util.promisify(exec)) still runs its command in a shell. The alias
+              # must be defined in the same file; execFile and spawn are not shell calls.
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          import { $FN } from $MOD
+                          ...
+                      - pattern-inside: |
+                          { ..., $FN, ... } = require($MOD)
+                          ...
+                  - pattern-either:
+                      - pattern-inside: |
+                          $ALIAS = promisify($FN)
+                          ...
+                      - pattern-inside: |
+                          $ALIAS = $UTIL.promisify($FN)
+                          ...
+                  - pattern: $ALIAS($CMD, ...)
+                  - metavariable-regex:
+                      metavariable: $FN
+                      regex: ^exec$
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          import { $IMPORTED as $FN } from $MOD
+                          ...
+                      - pattern-inside: |
+                          { ..., $IMPORTED: $FN, ... } = require($MOD)
+                          ...
+                  - pattern-either:
+                      - pattern-inside: |
+                          $ALIAS = promisify($FN)
+                          ...
+                      - pattern-inside: |
+                          $ALIAS = $UTIL.promisify($FN)
+                          ...
+                  - pattern: $ALIAS($CMD, ...)
+                  - metavariable-regex:
+                      metavariable: $IMPORTED
+                      regex: ^exec$
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $CP = require($MOD)
+                          ...
+                      - pattern-inside: |
+                          import $CP from $MOD
+                          ...
+                      - pattern-inside: |
+                          import * as $CP from $MOD
+                          ...
+                  - pattern-either:
+                      - pattern-inside: |
+                          $ALIAS = promisify($CP.exec)
+                          ...
+                      - pattern-inside: |
+                          $ALIAS = $UTIL.promisify($CP.exec)
+                          ...
+                  - pattern: $ALIAS($CMD, ...)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $ALIAS = promisify(require($MOD).exec)
+                          ...
+                      - pattern-inside: |
+                          $ALIAS = $UTIL.promisify(require($MOD).exec)
+                          ...
+                  - pattern: $ALIAS($CMD, ...)
+          # Semgrep binds import sources without quotes and require() arguments with quotes.
+          - metavariable-regex:
+              metavariable: $MOD
+              regex: ^['"`]?(node:)?child_process['"`]?$
+          - focus-metavariable: $CMD
+      # A call of a helper in this file that passes its first argument to the shell.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  function $HELPER($TEXT, ...) { ... <... exec($TEXT, ...) ...>; ... }
+                  ...
+              - pattern-inside: |
+                  function $HELPER($TEXT, ...) { ... <... execSync($TEXT, ...) ...>; ... }
+                  ...
+              - pattern-inside: |
+                  function $HELPER($TEXT, ...) { ... <... execAsync($TEXT, ...) ...>; ... }
+                  ...
+              - pattern-inside: |
+                  function $HELPER($TEXT, ...) { ... <... $CP.execSync($TEXT, ...) ...>; ... }
+                  ...
+              - pattern-inside: |
+                  function $HELPER($TEXT, ...) { ... <... childProcess.exec($TEXT, ...) ...>; ... }
+                  ...
+              - pattern-inside: |
+                  function $HELPER($TEXT, ...) { ... <... child_process.exec($TEXT, ...) ...>; ... }
+                  ...
+              - pattern-inside: |
+                  function $HELPER($TEXT, ...) { ... <... cp.exec($TEXT, ...) ...>; ... }
+                  ...
+          - pattern: $HELPER($CMD, ...)
+          - focus-metavariable: $CMD
+
+  - id: leas-react-dangerously-set-inner-html
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: Text that may come from outside is shown as HTML through dangerouslySetInnerHTML.
+    metadata:
+      cwe: ["CWE-79"]
+      leas_severity: medium
+      leas_title: Text that may come from outside is shown as HTML through dangerouslySetInnerHTML.
+      leas_remediation: Render text through JSX, or sanitize the HTML with a vetted sanitizer such as DOMPurify immediately before rendering.
+    # Data from outside must reach the HTML. Text that went through a sanitizing or escaping function, and
+    # the content of a page's own inline script or style wrapper, is not reported.
+    mode: taint
+    # A default value must not make a parameter look like fixed text.
+    options: {constant_propagation: false}
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  function $FUNC(..., $PARAM, ...) { ... }
+              - pattern-inside: |
+                  function (..., $PARAM, ...) { ... }
+              - pattern-inside: |
+                  (..., $PARAM, ...) => { ... }
+              - pattern-inside: (..., $PARAM, ...) => $BODY
+              - pattern-inside: |
+                  class $CLASS { ... $FUNC(..., $PARAM, ...) { ... } ... }
+          # The items of a list are as safe as the list itself, which is tracked on its own.
+          - pattern-not-inside: $LIST.$EACH((..., $PARAM, ...) => ..., ...)
+          - pattern-not-inside: |
+              $LIST.$EACH(function (..., $PARAM, ...) { ... }, ...)
+          # A helper that this file calls with fixed text. Its other calls are checked where they are made.
+          - pattern-not-inside: |
+              function $FUNC(..., $PARAM, ...) { ... }
+              ...
+              $FUNC("...", ...)
+          - focus-metavariable: $PARAM
+      # Destructured parameters with a written-out type or a default value. Semgrep does not follow these from the
+      # declaration, and in larger files not by name either, so every use is found by comparing the text.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  function $FUNC({..., $PARAM, ...}: $TYPE) { ... }
+              - pattern-inside: |
+                  function $FUNC($FIRST, {..., $PARAM, ...}: $TYPE) { ... }
+              - pattern-inside: |
+                  ({..., $PARAM, ...}: $TYPE) => { ... }
+              - pattern-inside: |
+                  ($FIRST, {..., $PARAM, ...}: $TYPE) => { ... }
+              - pattern-inside: |
+                  ({..., $PARAM, ...}: $TYPE) => $BODY
+              - pattern-inside: |
+                  ($FIRST, {..., $PARAM, ...}: $TYPE) => $BODY
+              - pattern-inside: |
+                  function $FUNC({..., $PARAM = $DEFAULT, ...}: $TYPE) { ... }
+              - pattern-inside: |
+                  function $FUNC({..., $PARAM = $DEFAULT, ...}) { ... }
+              - pattern-inside: |
+                  function $FUNC($FIRST, {..., $PARAM = $DEFAULT, ...}: $TYPE) { ... }
+              - pattern-inside: |
+                  function $FUNC($FIRST, {..., $PARAM = $DEFAULT, ...}) { ... }
+              - pattern-inside: |
+                  ({..., $PARAM = $DEFAULT, ...}: $TYPE) => { ... }
+              - pattern-inside: |
+                  ({..., $PARAM = $DEFAULT, ...}) => { ... }
+              - pattern-inside: |
+                  ($FIRST, {..., $PARAM = $DEFAULT, ...}: $TYPE) => { ... }
+              - pattern-inside: |
+                  ($FIRST, {..., $PARAM = $DEFAULT, ...}) => { ... }
+              - pattern-inside: |
+                  ({..., $PARAM = $DEFAULT, ...}: $TYPE) => $BODY
+              - pattern-inside: |
+                  ({..., $PARAM = $DEFAULT, ...}) => $BODY
+              - pattern-inside: |
+                  ($FIRST, {..., $PARAM = $DEFAULT, ...}: $TYPE) => $BODY
+              - pattern-inside: |
+                  ($FIRST, {..., $PARAM = $DEFAULT, ...}) => $BODY
+          - pattern: $USE
+          - metavariable-comparison:
+              comparison: str($USE) == str($PARAM)
+      # Data from outside: requests, downloads, files and parsed text.
+      - pattern-either:
+          - pattern: await $RESPONSE.json()
+          - pattern: await $RESPONSE.text()
+          - pattern: await $RESPONSE.formData()
+          - pattern: $RESPONSE.json()
+          - pattern: JSON.parse(...)
+          - pattern: $FS.readFileSync(...)
+          - pattern: readFileSync(...)
+          - pattern: await $FS.readFile(...)
+          - pattern: await readFile(...)
+          - patterns:
+              - pattern: $REQ.$PART
+              - metavariable-regex:
+                  metavariable: $REQ
+                  regex: ^(req|request)$
+              - metavariable-regex:
+                  metavariable: $PART
+                  regex: ^(body|query|params|cookies|headers|url|nextUrl)$
+      - pattern-either:
+          - pattern: location
+          - pattern: window.location
+          - pattern: document.location
+          - pattern: document.cookie
+          - pattern: localStorage.getItem(...)
+          - pattern: sessionStorage.getItem(...)
+          # Error texts often repeat what somebody sent.
+          - patterns:
+              - pattern: $ERROR.message
+              - metavariable-regex:
+                  metavariable: $ERROR
+                  regex: ^(e|ex|err|error|exception)$
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: Number(...)
+          - pattern: parseInt(...)
+          - pattern: parseFloat(...)
+          - pattern: Number.parseInt(...)
+          - pattern: Number.parseFloat(...)
+          - pattern: Boolean(...)
+          - patterns:
+              - pattern: Math.$ROUND(...)
+      - patterns:
+          - pattern-either:
+              - pattern: $CLEAN(...)
+              - pattern: $OBJECT.$CLEAN(...)
+          - metavariable-regex:
+              metavariable: $CLEAN
+              regex: (?i)^(?!.*(unsafe|unescape|unsanit|nosanit|skip|without))(.*[^a-z])?.*(sanit|purif|escape|encodeuri|trusted|jsonld|^policy$|serializejs|safejson)
+      - pattern: $PURIFY.sanitize(...)
+      - patterns:
+          - pattern: $TRUSTED.$MAKE(...)
+          - metavariable-regex:
+              metavariable: $TRUSTED
+              regex: (?i)^(?!.*un)(.*trusted.*|.*purif.*)$
+      # A helper in the same file that cleans what it puts together.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  function $BUILD(...) { ... <... $CLEAN(...) ...>; ... }
+                  ...
+              - pattern-inside: |
+                  const $BUILD = (...) => { ... <... $CLEAN(...) ...>; ... }
+                  ...
+          - metavariable-regex:
+              metavariable: $CLEAN
+              regex: (?i)^(?!.*(unsafe|unescape|unsanit|nosanit|skip|without))(.*[^a-z])?.*(sanit|purif|escape|encodeuri|trusted|jsonld|^policy$|serializejs|safejson)
+          - pattern-either:
+              - pattern: $BUILD(...)
+              - pattern: useMemo(() => <... $BUILD(...) ...>, ...)
+              - pattern: $REACT.useMemo(() => <... $BUILD(...) ...>, ...)
+      # A remembered value is clean when the function that makes it cleans it.
+      - patterns:
+          - pattern-either:
+              - pattern: useMemo(() => { ... <... $CLEAN(...) ...>; ... }, ...)
+              - pattern: useMemo(() => { ... <... $OBJECT.$CLEAN(...) ...>; ... }, ...)
+              - pattern: useMemo(() => <... $CLEAN(...) ...>, ...)
+              - pattern: $REACT.useMemo(() => { ... <... $CLEAN(...) ...>; ... }, ...)
+              - pattern: $REACT.useMemo(() => <... $CLEAN(...) ...>, ...)
+          - metavariable-regex:
+              metavariable: $CLEAN
+              regex: (?i)^(?!.*(unsafe|unescape|unsanit|nosanit|skip|without))(.*[^a-z])?.*(sanit|purif|escape|encodeuri|trusted|jsonld|^policy$|serializejs|safejson)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: "<$EL dangerouslySetInnerHTML={{..., __html: $HTML, ...}} />"
+              - patterns:
+                  - pattern: <$EL dangerouslySetInnerHTML={$HTML} />
+                  - pattern-not: "<$EL dangerouslySetInnerHTML={{..., __html: $ANY, ...}} />"
+              - pattern: "$REACT.createElement($EL, {..., dangerouslySetInnerHTML: {..., __html: $HTML, ...}, ...}, ...)"
+              - pattern: "$REACT.createElement($EL, {..., dangerouslySetInnerHTML: $HTML, ...}, ...)"
+          - pattern-not: "<script dangerouslySetInnerHTML={{__html: $WRAPPED}} />"
+          - pattern-not: "<style dangerouslySetInnerHTML={{__html: $WRAPPED}} />"
+          - focus-metavariable: $HTML
+      # A script or style element is a sink too, unless it is a plain wrapper around code it was given.
+      - patterns:
+          - pattern-either:
+              - pattern: "<script dangerouslySetInnerHTML={{__html: $HTML}} />"
+              - pattern: "<style dangerouslySetInnerHTML={{__html: $HTML}} />"
+          - metavariable-regex:
+              metavariable: $HTML
+              regex: ^(?!(children|code|css|content|script|style|source)$)
+          - focus-metavariable: $HTML
+
+  - id: leas-dom-html-injection
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: Text that may come from outside is written into the page as HTML.
+    metadata:
+      cwe: ["CWE-79"]
+      leas_severity: medium
+      leas_title: Text that may come from outside is written into the page as HTML.
+      leas_remediation: Use textContent or DOM construction APIs, or sanitize the HTML with a vetted sanitizer before writing it.
+    # Data from outside must reach the page. See the React rule for what counts as cleaned.
+    mode: taint
+    # A default value must not make a parameter look like fixed text.
+    options: {constant_propagation: false}
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  function $FUNC(..., $PARAM, ...) { ... }
+              - pattern-inside: |
+                  function (..., $PARAM, ...) { ... }
+              - pattern-inside: |
+                  (..., $PARAM, ...) => { ... }
+              - pattern-inside: (..., $PARAM, ...) => $BODY
+              - pattern-inside: |
+                  class $CLASS { ... $FUNC(..., $PARAM, ...) { ... } ... }
+          # The items of a list are as safe as the list itself, which is tracked on its own.
+          - pattern-not-inside: $LIST.$EACH((..., $PARAM, ...) => ..., ...)
+          - pattern-not-inside: |
+              $LIST.$EACH(function (..., $PARAM, ...) { ... }, ...)
+          # A helper that this file calls with fixed text. Its other calls are checked where they are made.
+          - pattern-not-inside: |
+              function $FUNC(..., $PARAM, ...) { ... }
+              ...
+              $FUNC("...", ...)
+          - focus-metavariable: $PARAM
+      # Destructured parameters with a written-out type or a default value. Semgrep does not follow these from the
+      # declaration, and in larger files not by name either, so every use is found by comparing the text.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  function $FUNC({..., $PARAM, ...}: $TYPE) { ... }
+              - pattern-inside: |
+                  function $FUNC($FIRST, {..., $PARAM, ...}: $TYPE) { ... }
+              - pattern-inside: |
+                  ({..., $PARAM, ...}: $TYPE) => { ... }
+              - pattern-inside: |
+                  ($FIRST, {..., $PARAM, ...}: $TYPE) => { ... }
+              - pattern-inside: |
+                  ({..., $PARAM, ...}: $TYPE) => $BODY
+              - pattern-inside: |
+                  ($FIRST, {..., $PARAM, ...}: $TYPE) => $BODY
+              - pattern-inside: |
+                  function $FUNC({..., $PARAM = $DEFAULT, ...}: $TYPE) { ... }
+              - pattern-inside: |
+                  function $FUNC({..., $PARAM = $DEFAULT, ...}) { ... }
+              - pattern-inside: |
+                  function $FUNC($FIRST, {..., $PARAM = $DEFAULT, ...}: $TYPE) { ... }
+              - pattern-inside: |
+                  function $FUNC($FIRST, {..., $PARAM = $DEFAULT, ...}) { ... }
+              - pattern-inside: |
+                  ({..., $PARAM = $DEFAULT, ...}: $TYPE) => { ... }
+              - pattern-inside: |
+                  ({..., $PARAM = $DEFAULT, ...}) => { ... }
+              - pattern-inside: |
+                  ($FIRST, {..., $PARAM = $DEFAULT, ...}: $TYPE) => { ... }
+              - pattern-inside: |
+                  ($FIRST, {..., $PARAM = $DEFAULT, ...}) => { ... }
+              - pattern-inside: |
+                  ({..., $PARAM = $DEFAULT, ...}: $TYPE) => $BODY
+              - pattern-inside: |
+                  ({..., $PARAM = $DEFAULT, ...}) => $BODY
+              - pattern-inside: |
+                  ($FIRST, {..., $PARAM = $DEFAULT, ...}: $TYPE) => $BODY
+              - pattern-inside: |
+                  ($FIRST, {..., $PARAM = $DEFAULT, ...}) => $BODY
+          - pattern: $USE
+          - metavariable-comparison:
+              comparison: str($USE) == str($PARAM)
+      # Data from outside: requests, downloads, files and parsed text.
+      - pattern-either:
+          - pattern: await $RESPONSE.json()
+          - pattern: await $RESPONSE.text()
+          - pattern: await $RESPONSE.formData()
+          - pattern: $RESPONSE.json()
+          - pattern: JSON.parse(...)
+          - pattern: $FS.readFileSync(...)
+          - pattern: readFileSync(...)
+          - pattern: await $FS.readFile(...)
+          - pattern: await readFile(...)
+          - patterns:
+              - pattern: $REQ.$PART
+              - metavariable-regex:
+                  metavariable: $REQ
+                  regex: ^(req|request)$
+              - metavariable-regex:
+                  metavariable: $PART
+                  regex: ^(body|query|params|cookies|headers|url|nextUrl)$
+      - pattern-either:
+          - pattern: location
+          - pattern: window.location
+          - pattern: document.location
+          - pattern: document.cookie
+          - pattern: localStorage.getItem(...)
+          - pattern: sessionStorage.getItem(...)
+          # Error texts often repeat what somebody sent.
+          - patterns:
+              - pattern: $ERROR.message
+              - metavariable-regex:
+                  metavariable: $ERROR
+                  regex: ^(e|ex|err|error|exception)$
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: Number(...)
+          - pattern: parseInt(...)
+          - pattern: parseFloat(...)
+          - pattern: Number.parseInt(...)
+          - pattern: Number.parseFloat(...)
+          - pattern: Boolean(...)
+          - patterns:
+              - pattern: Math.$ROUND(...)
+      - patterns:
+          - pattern-either:
+              - pattern: $CLEAN(...)
+              - pattern: $OBJECT.$CLEAN(...)
+          - metavariable-regex:
+              metavariable: $CLEAN
+              regex: (?i)^(?!.*(unsafe|unescape|unsanit|nosanit|skip|without))(.*[^a-z])?.*(sanit|purif|escape|encodeuri|trusted|jsonld|^policy$|serializejs|safejson)
+      - pattern: $PURIFY.sanitize(...)
+      - patterns:
+          - pattern: $TRUSTED.$MAKE(...)
+          - metavariable-regex:
+              metavariable: $TRUSTED
+              regex: (?i)^(?!.*un)(.*trusted.*|.*purif.*)$
+      # A helper in the same file that cleans what it puts together.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  function $BUILD(...) { ... <... $CLEAN(...) ...>; ... }
+                  ...
+              - pattern-inside: |
+                  const $BUILD = (...) => { ... <... $CLEAN(...) ...>; ... }
+                  ...
+          - metavariable-regex:
+              metavariable: $CLEAN
+              regex: (?i)^(?!.*(unsafe|unescape|unsanit|nosanit|skip|without))(.*[^a-z])?.*(sanit|purif|escape|encodeuri|trusted|jsonld|^policy$|serializejs|safejson)
+          - pattern-either:
+              - pattern: $BUILD(...)
+              - pattern: useMemo(() => <... $BUILD(...) ...>, ...)
+              - pattern: $REACT.useMemo(() => <... $BUILD(...) ...>, ...)
+      # A remembered value is clean when the function that makes it cleans it.
+      - patterns:
+          - pattern-either:
+              - pattern: useMemo(() => { ... <... $CLEAN(...) ...>; ... }, ...)
+              - pattern: useMemo(() => { ... <... $OBJECT.$CLEAN(...) ...>; ... }, ...)
+              - pattern: useMemo(() => <... $CLEAN(...) ...>, ...)
+              - pattern: $REACT.useMemo(() => { ... <... $CLEAN(...) ...>; ... }, ...)
+              - pattern: $REACT.useMemo(() => <... $CLEAN(...) ...>, ...)
+          - metavariable-regex:
+              metavariable: $CLEAN
+              regex: (?i)^(?!.*(unsafe|unescape|unsanit|nosanit|skip|without))(.*[^a-z])?.*(sanit|purif|escape|encodeuri|trusted|jsonld|^policy$|serializejs|safejson)
+      # HTML that is already in the page.
+      - pattern: $ELEMENT.innerHTML
+      - pattern: $ELEMENT.outerHTML
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $EL.innerHTML = $HTML
+              - pattern: $EL.outerHTML = $HTML
+              - pattern: $EL.innerHTML += $HTML
+              - pattern: $EL.outerHTML += $HTML
+              - pattern: $EL.insertAdjacentHTML($POS, $HTML)
+              - pattern: document.write(..., $HTML, ...)
+              - pattern: document.writeln(..., $HTML, ...)
+          - focus-metavariable: $HTML
+
+  - id: leas-html-from-react-state
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: React state, which is usually filled from a request, is inserted into the page as HTML.
+    metadata:
+      cwe: ["CWE-79"]
+      leas_severity: medium
+      leas_title: React state, which is usually filled from a request, is inserted into the page as HTML.
+      leas_remediation: Render text through JSX or textContent, or sanitize the HTML with a vetted sanitizer immediately before inserting it.
+    # A fixed pattern instead of data flow: components with much state are too large to follow in time.
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              const [$STATE, $SET] = useState(...);
+              ...
+          - pattern-inside: |
+              const [$STATE, $SET] = $REACT.useState(...);
+              ...
+      - pattern-either:
+          - pattern: $EL.innerHTML = $HTML
+          - pattern: $EL.outerHTML = $HTML
+          - pattern: $EL.insertAdjacentHTML($POS, $HTML)
+          - pattern: "<$EL dangerouslySetInnerHTML={{..., __html: $HTML, ...}} />"
+      - metavariable-comparison:
+          comparison: str($HTML) == str($STATE)
+      - focus-metavariable: $HTML
+
+  - id: leas-sql-injection-query-string
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: The text of a database query contains data that may come from outside.
+    metadata:
+      cwe: ["CWE-89"]
+      leas_severity: high
+      leas_title: The text of a database query contains data that may come from outside.
+      leas_remediation: Pass values as bound parameters ($1, $2 with a values array, or a tagged sql template) instead of building the SQL text.
+    # Data from outside must reach the text of the query. Bound values are separate arguments and safe.
+    mode: taint
+    # A default value must not make a parameter look like fixed text.
+    options: {constant_propagation: false}
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  function $FUNC(..., $PARAM, ...) { ... }
+              - pattern-inside: |
+                  function (..., $PARAM, ...) { ... }
+              - pattern-inside: |
+                  (..., $PARAM, ...) => { ... }
+              - pattern-inside: (..., $PARAM, ...) => $BODY
+              - pattern-inside: |
+                  class $CLASS { ... $FUNC(..., $PARAM, ...) { ... } ... }
+          # The items of a list are as safe as the list itself, which is tracked on its own.
+          - pattern-not-inside: $LIST.$EACH((..., $PARAM, ...) => ..., ...)
+          - pattern-not-inside: |
+              $LIST.$EACH(function (..., $PARAM, ...) { ... }, ...)
+          # A helper that this file calls with fixed text. Its other calls are checked where they are made.
+          - pattern-not-inside: |
+              function $FUNC(..., $PARAM, ...) { ... }
+              ...
+              $FUNC("...", ...)
+          - focus-metavariable: $PARAM
+      # Destructured parameters with a written-out type or a default value. Semgrep does not follow these from the
+      # declaration, and in larger files not by name either, so every use is found by comparing the text.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  function $FUNC({..., $PARAM, ...}: $TYPE) { ... }
+              - pattern-inside: |
+                  function $FUNC($FIRST, {..., $PARAM, ...}: $TYPE) { ... }
+              - pattern-inside: |
+                  ({..., $PARAM, ...}: $TYPE) => { ... }
+              - pattern-inside: |
+                  ($FIRST, {..., $PARAM, ...}: $TYPE) => { ... }
+              - pattern-inside: |
+                  ({..., $PARAM, ...}: $TYPE) => $BODY
+              - pattern-inside: |
+                  ($FIRST, {..., $PARAM, ...}: $TYPE) => $BODY
+              - pattern-inside: |
+                  function $FUNC({..., $PARAM = $DEFAULT, ...}: $TYPE) { ... }
+              - pattern-inside: |
+                  function $FUNC({..., $PARAM = $DEFAULT, ...}) { ... }
+              - pattern-inside: |
+                  function $FUNC($FIRST, {..., $PARAM = $DEFAULT, ...}: $TYPE) { ... }
+              - pattern-inside: |
+                  function $FUNC($FIRST, {..., $PARAM = $DEFAULT, ...}) { ... }
+              - pattern-inside: |
+                  ({..., $PARAM = $DEFAULT, ...}: $TYPE) => { ... }
+              - pattern-inside: |
+                  ({..., $PARAM = $DEFAULT, ...}) => { ... }
+              - pattern-inside: |
+                  ($FIRST, {..., $PARAM = $DEFAULT, ...}: $TYPE) => { ... }
+              - pattern-inside: |
+                  ($FIRST, {..., $PARAM = $DEFAULT, ...}) => { ... }
+              - pattern-inside: |
+                  ({..., $PARAM = $DEFAULT, ...}: $TYPE) => $BODY
+              - pattern-inside: |
+                  ({..., $PARAM = $DEFAULT, ...}) => $BODY
+              - pattern-inside: |
+                  ($FIRST, {..., $PARAM = $DEFAULT, ...}: $TYPE) => $BODY
+              - pattern-inside: |
+                  ($FIRST, {..., $PARAM = $DEFAULT, ...}) => $BODY
+          - pattern: $USE
+          - metavariable-comparison:
+              comparison: str($USE) == str($PARAM)
+      # Data from outside: requests, downloads, files and parsed text.
+      - pattern-either:
+          - pattern: await $RESPONSE.json()
+          - pattern: await $RESPONSE.text()
+          - pattern: await $RESPONSE.formData()
+          - pattern: $RESPONSE.json()
+          - pattern: JSON.parse(...)
+          - pattern: $FS.readFileSync(...)
+          - pattern: readFileSync(...)
+          - pattern: await $FS.readFile(...)
+          - pattern: await readFile(...)
+          - patterns:
+              - pattern: $REQ.$PART
+              - metavariable-regex:
+                  metavariable: $REQ
+                  regex: ^(req|request)$
+              - metavariable-regex:
+                  metavariable: $PART
+                  regex: ^(body|query|params|cookies|headers|url|nextUrl)$
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: Number(...)
+          - pattern: parseInt(...)
+          - pattern: parseFloat(...)
+          - pattern: Number.parseInt(...)
+          - pattern: Number.parseFloat(...)
+          - pattern: Boolean(...)
+          - patterns:
+              - pattern: Math.$ROUND(...)
+      # Placeholders such as $1, $2 are built from positions, not from values.
+      - pattern: $LIST.map(($ITEM, $INDEX) => `$${$INDEX + 1}`)
+      - pattern: $LIST.map((_, $INDEX) => `...${$INDEX + $OFFSET}`)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $DB.query($SQL, ...)
+              - pattern: "$DB.query({..., text: $SQL, ...}, ...)"
+              - pattern: $DB.$queryRawUnsafe($SQL, ...)
+              - pattern: $DB.$executeRawUnsafe($SQL, ...)
+          # A bare variable may hold a whole query that somebody else built and checked.
+          - pattern-either:
+              - pattern: $DB.$METHOD(`...${$VALUE}...`, ...)
+              - pattern: "$DB.$METHOD({..., text: `...${$VALUE}...`, ...}, ...)"
+              - pattern: $DB.$METHOD($LEFT + $RIGHT, ...)
+              - pattern: "$DB.$METHOD({..., text: $LEFT + $RIGHT, ...}, ...)"
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $Q = `...${$VALUE}...`
+                          ...
+                      - pattern-inside: |
+                          $Q = $LEFT + $RIGHT
+                          ...
+                      - pattern-inside: |
+                          $Q = $START;
+                          ...
+                          $Q += $RIGHT;
+                          ...
+                      - pattern-inside: |
+                          $Q = $START;
+                          ...
+                          if ($COND) $Q += $RIGHT;
+                          ...
+                      - pattern-inside: |
+                          $Q = $START;
+                          ...
+                          if ($COND) { ... $Q += $RIGHT; ... }
+                          ...
+                  - pattern-either:
+                      - pattern: $DB.$METHOD($Q, ...)
+                      - pattern: "$DB.$METHOD({..., text: $Q, ...}, ...)"
+          # The Google Ads query language only reads reports; it is not a database.
+          - pattern-not-inside: |
+              $ADS = require("=~/google-ads/")
+              ...
+          - pattern-not-inside: |
+              { ..., $ADS, ... } = require("=~/google-ads/")
+              ...
+          - pattern-not-inside: |
+              import { $ADS } from "=~/google-ads/"
+              ...
+          - focus-metavariable: $SQL
+
+  - id: leas-mongodb-where-operator
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: A MongoDB query uses the $where operator, which executes JavaScript on the database server.
+    metadata:
+      cwe: ["CWE-943"]
+      leas_severity: high
+      leas_title: A MongoDB query uses the $where operator, which executes JavaScript on the database server.
+      leas_remediation: Replace $where with standard query operators or an aggregation expression.
+    pattern-either:
+      - pattern: "{..., $where: $CODE, ...}"
+      - pattern: $QUERY.$where(...)
+
+  - id: leas-mongodb-operator-injection
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Request data reaches a MongoDB query filter without type validation, which allows operator injection.
+    metadata:
+      cwe: ["CWE-943"]
+      leas_severity: high
+      leas_title: Request data reaches a MongoDB query filter without type validation, which allows operator injection.
+      leas_remediation: Validate request fields to primitive types (for example with String() or a schema validator) before using them in a filter, or enable sanitizeFilter.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.body
+              - pattern: $REQ.query
+              - pattern: $REQ.cookies
+              - pattern: await $REQ.json()
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request)$
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: String(...)
+          - pattern: Number(...)
+          - pattern: parseInt(...)
+          - pattern: parseFloat(...)
+          - pattern: Boolean(...)
+          - pattern: $SCHEMA.parse(...)
+      # Only the validated data of a schema's safeParse result is clean. The result itself, its error
+      # and the unvalidated input stay tainted. Inside an object literal with two or more spreads the
+      # data is not treated as clean: Semgrep drops the taint of an earlier spread when a later spread
+      # is sanitized, which would hide { ...body, ...parsed.data }.
+      - patterns:
+          - pattern-either:
+              - pattern: $SCHEMA.safeParse(...).data
+              - pattern: (await $SCHEMA.safeParseAsync(...)).data
+              - patterns:
+                  - pattern: $RESULT.data
+                  - pattern-either:
+                      - pattern-inside: |
+                          const $RESULT = $SCHEMA.safeParse(...)
+                          ...
+                      - pattern-inside: |
+                          const $RESULT = await $SCHEMA.safeParseAsync(...)
+                          ...
+          - pattern-not-inside: "{..., ...$FIRST, ..., ...$SECOND, ...}"
+      # Payload puts these values behind a fixed operator ("equals" becomes $eq), so an object from the
+      # request is compared, never run as an operator. Only the exact one-key form is trusted.
+      - patterns:
+          - pattern-either:
+              - pattern: "{equals: $ANY}"
+              - pattern: "{not_equals: $ANY}"
+              - pattern: "{in: $ANY}"
+              - pattern: "{not_in: $ANY}"
+              - pattern: "{all: $ANY}"
+              - pattern: "{exists: $ANY}"
+              - pattern: "{contains: $ANY}"
+              - pattern: "{like: $ANY}"
+              - pattern: "{not_like: $ANY}"
+              - pattern: "{greater_than: $ANY}"
+              - pattern: "{greater_than_equal: $ANY}"
+              - pattern: "{less_than: $ANY}"
+              - pattern: "{less_than_equal: $ANY}"
+          - pattern-not: "{..., ...$MORE, ...}"
+      # A value that is not text or a number has already been refused.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  if (typeof $V !== 'string') { ... return ...; }
+                  ...
+              - pattern-inside: |
+                  if (typeof $V !== 'string') { ... throw ...; }
+                  ...
+              - pattern-inside: |
+                  if (typeof $V !== 'string') return ...;
+                  ...
+              - pattern-inside: |
+                  if ($A || typeof $V !== 'string') { ... return ...; }
+                  ...
+              - pattern-inside: |
+                  if ($A || typeof $V !== 'string') { ... throw ...; }
+                  ...
+              - pattern-inside: |
+                  if ($A || typeof $V !== 'string') return ...;
+                  ...
+              - pattern-inside: |
+                  if (typeof $V !== 'string' || $B) { ... return ...; }
+                  ...
+              - pattern-inside: |
+                  if (typeof $V !== 'string' || $B) { ... throw ...; }
+                  ...
+              - pattern-inside: |
+                  if (typeof $V !== 'string' || $B) return ...;
+                  ...
+              - pattern-inside: |
+                  if ($A || typeof $V !== 'string' || $B) { ... return ...; }
+                  ...
+              - pattern-inside: |
+                  if ($A || typeof $V !== 'string' || $B) { ... throw ...; }
+                  ...
+              - pattern-inside: |
+                  if ($A || typeof $V !== 'string' || $B) return ...;
+                  ...
+              - pattern-inside: |
+                  if (typeof $V !== 'number') { ... return ...; }
+                  ...
+              - pattern-inside: |
+                  if (typeof $V !== 'number') { ... throw ...; }
+                  ...
+              - pattern-inside: |
+                  if (typeof $V !== 'number') return ...;
+                  ...
+              - pattern-inside: |
+                  if ($A || typeof $V !== 'number') { ... return ...; }
+                  ...
+              - pattern-inside: |
+                  if ($A || typeof $V !== 'number') { ... throw ...; }
+                  ...
+              - pattern-inside: |
+                  if ($A || typeof $V !== 'number') return ...;
+                  ...
+          - pattern: $V
+    pattern-sinks:
+      - patterns:
+          - pattern: $COLL.$METHOD($FILTER, ...)
+          - pattern-not: "$COLL.$METHOD({..., collection: $SLUG, ...}, ...)"
+          # SQL libraries such as Sequelize and TypeORM; see below.
+          - pattern-not: "$COLL.$METHOD({..., where: $WHERE, ...}, ...)"
+          - metavariable-regex:
+              metavariable: $METHOD
+              regex: ^(find|findOne|findOneAndUpdate|findOneAndDelete|findOneAndReplace|updateOne|updateMany|deleteOne|deleteMany|replaceOne|countDocuments|distinct|where)$
+          - focus-metavariable: $FILTER
+      # In SQL libraries a request value inside "where" is bound as data. A request that supplies the whole
+      # condition can still choose the columns and operators.
+      - patterns:
+          - pattern: "$COLL.$METHOD({..., where: $FILTER, ...}, ...)"
+          - pattern-not: "$COLL.$METHOD({..., where: {...}, ...}, ...)"
+          - pattern-not: "$COLL.$METHOD({..., collection: $SLUG, ...}, ...)"
+          - metavariable-regex:
+              metavariable: $METHOD
+              regex: ^(find|findOne|findAll|findOneAndUpdate|updateOne|updateMany|deleteOne|deleteMany|update|destroy|count)$
+          - focus-metavariable: $FILTER
+      - patterns:
+          - pattern: "$COLL.$METHOD({..., where: {..., ...$FILTER, ...}, ...}, ...)"
+          - pattern-not: "$COLL.$METHOD({..., collection: $SLUG, ...}, ...)"
+          - metavariable-regex:
+              metavariable: $METHOD
+              regex: ^(find|findOne|findAll|findOneAndUpdate|updateOne|updateMany|deleteOne|deleteMany|update|destroy|count)$
+          - focus-metavariable: $FILTER
+      # Payload's own calls take several settings; only "where" is a filter.
+      - patterns:
+          - pattern-either:
+              - pattern: "$COLL.$METHOD({..., collection: $SLUG, ..., where: $FILTER, ...}, ...)"
+              - pattern: "$COLL.$METHOD({..., where: $FILTER, ..., collection: $SLUG, ...}, ...)"
+          - metavariable-regex:
+              metavariable: $METHOD
+              regex: ^(find|findOne|updateOne|updateMany|deleteOne|deleteMany|update|delete|count|countVersions|findVersions)$
+          - focus-metavariable: $FILTER
+
+  - id: leas-tls-verification-disabled
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: TLS certificate verification is disabled.
+    metadata:
+      cwe: ["CWE-295"]
+      leas_severity: high
+      leas_title: TLS certificate verification is disabled.
+      leas_remediation: Keep certificate verification enabled; trust a private CA by passing its certificate in the ca option instead.
+    pattern-either:
+      - patterns:
+          - pattern: "{..., rejectUnauthorized: false, ...}"
+          # Traffic that never leaves this computer.
+          - pattern-not: '{..., host: "127.0.0.1", ..., rejectUnauthorized: false, ...}'
+          - pattern-not: '{..., host: "localhost", ..., rejectUnauthorized: false, ...}'
+          - pattern-not: '{..., hostname: "127.0.0.1", ..., rejectUnauthorized: false, ...}'
+          - pattern-not: '{..., hostname: "localhost", ..., rejectUnauthorized: false, ...}'
+          - pattern-not-inside: |
+              $LOCAL = process.env.$NAME || "127.0.0.1"
+              ...
+              $CALL({..., host: $LOCAL, ..., rejectUnauthorized: false, ...}, ...)
+          # Switched off only on request and only outside production.
+          - pattern-not-inside: |
+              $SWITCH = $ANY && process.env.NODE_ENV !== "production"
+              ...
+              $TARGET = $SWITCH ? {..., rejectUnauthorized: false, ...} : $STRICT
+      - pattern: $OPTIONS.rejectUnauthorized = false
+      - patterns:
+          - pattern-either:
+              - pattern: process.env.NODE_TLS_REJECT_UNAUTHORIZED = $VALUE
+              - pattern: process.env["NODE_TLS_REJECT_UNAUTHORIZED"] = $VALUE
+          - metavariable-regex:
+              metavariable: $VALUE
+              regex: ^['"`]?0['"`]?$
+
+  # The scanner reports this in place of leas-tls-verification-disabled at the same place. It is
+  # still reported, because NODE_ENV is often not set at all on a server.
+  - id: leas-tls-verification-disabled-outside-production
+    languages: [javascript, typescript]
+    severity: INFO
+    message: TLS certificate verification is disabled in code that runs only outside production.
+    metadata:
+      cwe: ["CWE-295"]
+      leas_severity: low
+      leas_title: TLS certificate verification is disabled in code that runs only outside production.
+      leas_remediation: Make sure production always sets NODE_ENV to production, so this code never runs there; to trust a private CA, pass its certificate in the ca option instead.
+    patterns:
+      # The same forms as in leas-tls-verification-disabled.
+      - pattern-either:
+          - patterns:
+              - pattern: "{..., rejectUnauthorized: false, ...}"
+              - pattern-not: '{..., host: "127.0.0.1", ..., rejectUnauthorized: false, ...}'
+              - pattern-not: '{..., host: "localhost", ..., rejectUnauthorized: false, ...}'
+              - pattern-not: '{..., hostname: "127.0.0.1", ..., rejectUnauthorized: false, ...}'
+              - pattern-not: '{..., hostname: "localhost", ..., rejectUnauthorized: false, ...}'
+              - pattern-not-inside: |
+                  $LOCAL = process.env.$NAME || "127.0.0.1"
+                  ...
+                  $CALL({..., host: $LOCAL, ..., rejectUnauthorized: false, ...}, ...)
+              - pattern-not-inside: |
+                  $SWITCH = $ANY && process.env.NODE_ENV !== "production"
+                  ...
+                  $TARGET = $SWITCH ? {..., rejectUnauthorized: false, ...} : $STRICT
+          - pattern: $OPTIONS.rejectUnauthorized = false
+          - patterns:
+              - pattern-either:
+                  - pattern: process.env.NODE_TLS_REJECT_UNAUTHORIZED = $VALUE
+                  - pattern: process.env["NODE_TLS_REJECT_UNAUTHORIZED"] = $VALUE
+              - metavariable-regex:
+                  metavariable: $VALUE
+                  regex: ^['"`]?0['"`]?$
+      # Only the branch that the whole condition keeps out of production; the other branch of
+      # the same if or ternary stays high.
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern: if (process.env.NODE_ENV !== "production") $BRANCH
+                  - pattern: if (process.env.NODE_ENV != "production") $BRANCH
+                  - pattern: if (process.env.NODE_ENV !== "production" && $ALSO) $BRANCH
+                  - pattern: if ($ALSO && process.env.NODE_ENV !== "production") $BRANCH
+                  - pattern: if (process.env.NODE_ENV === "development") $BRANCH
+                  - pattern: if (process.env.NODE_ENV == "development") $BRANCH
+                  - pattern: if (process.env.NODE_ENV === "test") $BRANCH
+                  - pattern: if (process.env.NODE_ENV == "test") $BRANCH
+                  - pattern: if (process.env.NODE_ENV === "production") { ... } else $BRANCH
+                  - pattern: if (process.env.NODE_ENV == "production") { ... } else $BRANCH
+              - focus-metavariable: $BRANCH
+          - patterns:
+              - pattern-either:
+                  - pattern: 'process.env.NODE_ENV === "production" ? $STRICT : $BRANCH'
+                  - pattern: 'process.env.NODE_ENV == "production" ? $STRICT : $BRANCH'
+                  - pattern: 'process.env.NODE_ENV !== "production" ? $BRANCH : $STRICT'
+                  - pattern: 'process.env.NODE_ENV != "production" ? $BRANCH : $STRICT'
+                  - pattern: 'process.env.NODE_ENV === "development" ? $BRANCH : $STRICT'
+              - focus-metavariable: $BRANCH
+          # The same with the condition kept in a variable first, as long as nothing assigns the
+          # variable again: first a variable that is true in production, then one that is false there.
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $SWITCH = process.env.NODE_ENV === "production"
+                      ...
+                  - pattern-inside: |
+                      $SWITCH = process.env.NODE_ENV == "production"
+                      ...
+              - pattern-not-inside: |
+                  $SWITCH = <... process.env.NODE_ENV ...>
+                  ...
+                  $SWITCH = $OTHER
+                  ...
+              - pattern-either:
+                  - pattern: '$SWITCH ? $STRICT : $BRANCH'
+                  - pattern: '!$SWITCH ? $BRANCH : $STRICT'
+                  - pattern: if (!$SWITCH) $BRANCH
+                  - pattern: if ($SWITCH) { ... } else $BRANCH
+              - focus-metavariable: $BRANCH
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $SWITCH = process.env.NODE_ENV !== "production"
+                      ...
+                  - pattern-inside: |
+                      $SWITCH = process.env.NODE_ENV != "production"
+                      ...
+                  - pattern-inside: |
+                      $SWITCH = process.env.NODE_ENV !== "production" && $ALSO
+                      ...
+                  - pattern-inside: |
+                      $SWITCH = $ALSO && process.env.NODE_ENV !== "production"
+                      ...
+                  - pattern-inside: |
+                      $SWITCH = process.env.NODE_ENV === "development"
+                      ...
+                  - pattern-inside: |
+                      $SWITCH = process.env.NODE_ENV == "development"
+                      ...
+                  - pattern-inside: |
+                      $SWITCH = process.env.NODE_ENV === "test"
+                      ...
+                  - pattern-inside: |
+                      $SWITCH = process.env.NODE_ENV == "test"
+                      ...
+              - pattern-not-inside: |
+                  $SWITCH = <... process.env.NODE_ENV ...>
+                  ...
+                  $SWITCH = $OTHER
+                  ...
+              - pattern-either:
+                  - pattern: '$SWITCH ? $BRANCH : $STRICT'
+                  - pattern: '!$SWITCH ? $STRICT : $BRANCH'
+                  - pattern: if ($SWITCH) $BRANCH
+                  - pattern: if (!$SWITCH) { ... } else $BRANCH
+              - focus-metavariable: $BRANCH
+
+  - id: leas-cookie-secure-disabled
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: A cookie is configured with secure set to false, so it can be sent over unencrypted HTTP.
+    metadata:
+      cwe: ["CWE-614"]
+      leas_severity: medium
+      leas_title: A cookie is configured with secure set to false, so it can be sent over unencrypted HTTP.
+      leas_remediation: Set secure to true for cookies in production deployments.
+    pattern-either:
+      - pattern: "$RES.cookie($NAME, $VALUE, {..., secure: false, ...})"
+      - patterns:
+          - pattern-either:
+              - pattern: "$JAR.set($NAME, $VALUE, {..., secure: false, ...})"
+              - pattern: "$JAR.set({..., secure: false, ...})"
+          - metavariable-regex:
+              metavariable: $JAR
+              regex: (?i)^.*cookie
+      - pattern: "$LIB.serialize($NAME, $VALUE, {..., secure: false, ...})"
+      - pattern: "serialize($NAME, $VALUE, {..., secure: false, ...})"
+      - patterns:
+          - pattern: "{..., $KEY: $OPTIONS, ...}"
+          - metavariable-regex:
+              metavariable: $KEY
+              regex: ^(cookie|cookies|cookieOptions)$
+          - metavariable-pattern:
+              metavariable: $OPTIONS
+              pattern: "{..., secure: false, ...}"
+          - focus-metavariable: $OPTIONS
+
+  - id: leas-cookie-httponly-disabled
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: A login or session cookie has httpOnly set to false, so scripts in the page can read it.
+    metadata:
+      cwe: ["CWE-1004"]
+      leas_severity: medium
+      leas_title: A login or session cookie has httpOnly set to false, so scripts in the page can read it.
+      leas_remediation: Set httpOnly to true for session and authentication cookies.
+    pattern-either:
+      # Only cookies that log somebody in. CSRF, consent and preference cookies are meant to be readable.
+      - patterns:
+          - pattern-either:
+              - pattern: "$RES.cookie($NAME, $VALUE, {..., httpOnly: false, ...})"
+              - patterns:
+                  - pattern-either:
+                      - pattern: "$JAR.set($NAME, $VALUE, {..., httpOnly: false, ...})"
+                      - pattern: "$JAR.set({..., name: $NAME, ..., httpOnly: false, ...})"
+                  - metavariable-regex:
+                      metavariable: $JAR
+                      regex: (?i)^.*cookie
+              - pattern: "$LIB.serialize($NAME, $VALUE, {..., httpOnly: false, ...})"
+              - pattern: "serialize($NAME, $VALUE, {..., httpOnly: false, ...})"
+          - metavariable-regex:
+              metavariable: $NAME
+              regex: (?i)^(?!.*(csrf|xsrf|consent)).*(sess|auth|jwt|token|(^|[^a-z])(sid|uid)([^a-z]|$)|login|remember|refresh)
+              constant-propagation: true
+          - pattern-not-inside: |
+              function $CSRF(...) { ... }
+      - patterns:
+          - pattern-inside: |
+              function $OWNER(...) { ... }
+          - metavariable-regex:
+              metavariable: $OWNER
+              regex: (?i)^(?!.*(csrf|xsrf)).*$
+          - pattern-either:
+              - pattern: "$RES.cookie($NAME, $VALUE, {..., httpOnly: false, ...})"
+              - patterns:
+                  - pattern-either:
+                      - pattern: "$JAR.set($NAME, $VALUE, {..., httpOnly: false, ...})"
+                      - pattern: "$JAR.set({..., name: $NAME, ..., httpOnly: false, ...})"
+                  - metavariable-regex:
+                      metavariable: $JAR
+                      regex: (?i)^.*cookie
+          - metavariable-regex:
+              metavariable: $NAME
+              regex: (?i)^(?!.*(csrf|xsrf|consent)).*(sess|auth|jwt|token|(^|[^a-z])(sid|uid)([^a-z]|$)|login|remember|refresh)
+              constant-propagation: true
+      - patterns:
+          - pattern: "{..., $KEY: $OPTIONS, ...}"
+          - metavariable-regex:
+              metavariable: $KEY
+              regex: ^(cookie|cookies|cookieOptions)$
+          - metavariable-pattern:
+              metavariable: $OPTIONS
+              pattern: "{..., httpOnly: false, ...}"
+          - focus-metavariable: $OPTIONS
+
+  - id: leas-insecure-random-token
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: Math.random() is used to make a token, session ID or secret, which can be guessed.
+    metadata:
+      cwe: ["CWE-338"]
+      leas_severity: medium
+      leas_title: Math.random() is used to make a token, session ID or secret, which can be guessed.
+      leas_remediation: Use crypto.randomUUID(), crypto.randomBytes() or crypto.getRandomValues() for security-relevant values.
+    patterns:
+      - pattern-either:
+          - pattern: $NAME = <... Math.random() ...>
+          - pattern: |
+              function $NAME(...) {
+                ...
+                return <... Math.random() ...>;
+              }
+          - patterns:
+              - pattern: "{..., $NAME: $VALUE, ...}"
+              - metavariable-pattern:
+                  metavariable: $VALUE
+                  pattern: <... Math.random() ...>
+              - focus-metavariable: $VALUE
+      # metavariable-regex is anchored at the start of the bound text.
+      - metavariable-regex:
+          metavariable: $NAME
+          # Not every ID is a secret: message, list and display IDs only have to be different.
+          regex: ^.*(?i:token|secret|nonce|salt|passw|session|api_?key|csrf|otp|verif).*$
+      # A visit counter kept in the browser tab is not a login session.
+      - pattern-not-inside: |
+          $STORED = sessionStorage.getItem(...);
+          ...
+      # The secure generator is used wherever it exists.
+      - pattern-not: |
+          function $NAME(...) { ... if (<... crypto.randomUUID ...>) { ... } ... }
+      - pattern-not: |
+          function $NAME(...) { ... try { ... if (<... crypto.randomUUID ...>) { ... } ... } catch { ... } ... }
+
+  - id: leas-cors-wildcard-with-credentials
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: CORS allows any origin while also allowing credentials.
+    metadata:
+      cwe: ["CWE-942"]
+      leas_severity: medium
+      leas_title: CORS allows any origin while also allowing credentials.
+      leas_remediation: Allow credentials only for an explicit allow-list of trusted origins.
+    pattern-either:
+      - pattern: '{..., origin: "*", ..., credentials: true, ...}'
+      - pattern: '{..., credentials: true, ..., origin: "*", ...}'
+      - pattern: "{..., origin: true, ..., credentials: true, ...}"
+      - pattern: "{..., credentials: true, ..., origin: true, ...}"
+      - pattern: '{..., "Access-Control-Allow-Origin": "*", ..., "Access-Control-Allow-Credentials": "true", ...}'
+      - pattern: '{..., "Access-Control-Allow-Credentials": "true", ..., "Access-Control-Allow-Origin": "*", ...}'
+      - pattern: '[..., {key: "Access-Control-Allow-Origin", value: "*"}, ..., {key: "Access-Control-Allow-Credentials", value: "true"}, ...]'
+      - pattern: '[..., {key: "Access-Control-Allow-Credentials", value: "true"}, ..., {key: "Access-Control-Allow-Origin", value: "*"}, ...]'
+      - patterns:
+          - pattern-inside: |
+              $RES.$SET("Access-Control-Allow-Origin", "*");
+              ...
+          - pattern: $RES2.$SET2("Access-Control-Allow-Credentials", "true")
+      - patterns:
+          - pattern-inside: |
+              $RES.$SET("Access-Control-Allow-Credentials", "true");
+              ...
+          - pattern: $RES2.$SET2("Access-Control-Allow-Origin", "*")
+
+  - id: leas-node-path-traversal
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Request data chooses which file the server reads, writes or sends.
+    metadata:
+      cwe: ["CWE-22"]
+      leas_severity: high
+      leas_title: Request data chooses which file the server reads, writes or sends.
+      leas_remediation: Use path.basename or a fixed list of names, or resolve the path and refuse it unless it starts with the allowed folder; pass a root option to sendFile.
+    # Request data must reach the path of a file. A folder in front of it does not help: ../ leads out of it.
+    mode: taint
+    # What an unknown function, a lookup table or a comparison returns is not what somebody sent. The functions
+    # that do hand the text on are listed under pattern-propagators.
+    options: {constant_propagation: false, taint_assume_safe_functions: true, taint_assume_safe_indexes: true, taint_assume_safe_comparisons: true}
+    pattern-sources:
+      # Text patterns let Semgrep skip a file without a request at once. The expressions that begin with
+      # (?s)\A cover the whole file and only ask whether it can hold a request at all.
+      - pattern-regex: \b(this\.)?(req|request)[?!]?\.(body|query|params|cookies|headers|url|originalUrl|path)\b
+      - pattern-regex: \b(this\.)?(req\.(param|header|get)|(req|request)\.(json|formData|text))\([^()]*\)
+      # Koa, Hono, and the second argument of a Next.js route handler.
+      - pattern-regex: \b(ctx|context)\.(query|params|request\.(query|body))\b
+      - pattern-regex: \bc\.req\.(query|param|json)\([^()]*\)
+      - patterns:
+          - pattern-regex: (?s)\A(?=.*?\}\s*=\s*(req|request)\b).*\z
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          const { ..., query, ... } = req
+                          ...
+                      - pattern-inside: |
+                          const { ..., query, ... } = request
+                          ...
+                  - pattern: query
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          const { ..., body, ... } = req
+                          ...
+                      - pattern-inside: |
+                          const { ..., body, ... } = request
+                          ...
+                  - pattern: body
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          const { ..., params, ... } = req
+                          ...
+                      - pattern-inside: |
+                          const { ..., params, ... } = request
+                          ...
+                  - pattern: params
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          const { ..., query: { ..., $NAME, ... }, ... } = req
+                          ...
+                      - pattern-inside: |
+                          const { ..., body: { ..., $NAME, ... }, ... } = req
+                          ...
+                      - pattern-inside: |
+                          const { ..., params: { ..., $NAME, ... }, ... } = req
+                          ...
+                  - pattern: $USE
+                  - metavariable-comparison:
+                      comparison: str($USE) == str($NAME)
+      # const { next = "/" } = req.query: Semgrep does not follow a value with a default.
+      - patterns:
+          - pattern-regex: (?s)\A(?=.*?\}\s*=\s*(await\s+)?(req|request|searchParams|props\.searchParams)\b).*\z
+          - patterns:
+              - pattern-inside: |
+                  const { ..., $NAME = $DEFAULT, ... } = $FROM
+                  ...
+              - pattern: $USE
+              - metavariable-regex:
+                  metavariable: $FROM
+                  regex: ^(await )?((req|request)\.(query|body|params|json\(\))|(props\.)?searchParams)$
+              - metavariable-comparison:
+                  comparison: str($USE) == str($NAME)
+      # The query of the request's own address. The address itself is not chosen by the sender alone.
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.nextUrl.searchParams
+              - pattern: new URL($REQ.url, ...).searchParams
+              - pattern: $URL.parse($REQ.url, true).query
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $U = new URL($REQ.url, ...)
+                          ...
+                      - pattern-inside: |
+                          $U = $REQ.nextUrl
+                          ...
+                  - pattern: $U.searchParams
+              - patterns:
+                  - pattern-inside: |
+                      $U = $URL.parse($REQ.url, true)
+                      ...
+                  - pattern: $U.query
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          const { ..., searchParams, ... } = new URL($REQ.url, ...)
+                          ...
+                      - pattern-inside: |
+                          const { ..., searchParams, ... } = $REQ.nextUrl
+                          ...
+                  - pattern: searchParams
+              - patterns:
+                  - pattern-inside: |
+                      const { ..., query, ... } = $URL.parse($REQ.url, true)
+                      ...
+                  - pattern: query
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^((c|ctx|context)\.)?_?(req|request)$
+      # Next.js pages and route handlers, and Express handlers that take the request apart. Semgrep does not follow
+      # typed destructured parameters from the declaration, so they are found by name.
+      - patterns:
+          - pattern-regex: (?s)\A(?=.*?\b(export\s+(default\s+)?(async\s+)?function|res\s*(,\s*\w+\s*)?\)\s*=>)).*\z
+          - pattern-either:
+              - pattern-inside: |
+                  export default function $PAGE({..., params, ...}: $TYPE) { ... }
+              - pattern-inside: |
+                  export default function $PAGE({..., params, ...}) { ... }
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          export function $HANDLER($FIRST, {..., params, ...}: $TYPE) { ... }
+                      - pattern-inside: |
+                          export function $HANDLER($FIRST, {..., params, ...}) { ... }
+                      - pattern-inside: |
+                          export function $HANDLER({..., params, ...}: $TYPE) { ... }
+                      - pattern-inside: |
+                          export function $HANDLER({..., params, ...}) { ... }
+                  - metavariable-regex:
+                      metavariable: $HANDLER
+                      regex: ^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|generateMetadata|getServerSideProps)$
+              - pattern-inside: "({..., params, ...}, res, ...) => { ... }"
+          - pattern: params
+          # Only the names that the project lists itself are served.
+          - pattern-not-inside: |
+              export const dynamicParams = false
+              ...
+      - patterns:
+          - pattern-regex: (?s)\A(?=.*?\b(export\s+(default\s+)?(async\s+)?function|res\s*(,\s*\w+\s*)?\)\s*=>)).*\z
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      export default function $PAGE({..., params: {..., $NAME, ...}, ...}: $TYPE) { ... }
+                  - patterns:
+                      - pattern-either:
+                          - pattern-inside: |
+                              export function $HANDLER($FIRST, {..., params: {..., $NAME, ...}, ...}: $TYPE) { ... }
+                          - pattern-inside: |
+                              export function $HANDLER({..., params: {..., $NAME, ...}, ...}: $TYPE) { ... }
+                      - metavariable-regex:
+                          metavariable: $HANDLER
+                          regex: ^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|generateMetadata|getServerSideProps)$
+              - pattern: $USE
+              - metavariable-comparison:
+                  comparison: str($USE) == str($NAME)
+              - pattern-not-inside: |
+                  export const dynamicParams = false
+                  ...
+      - patterns:
+          - pattern-regex: (?s)\A(?=.*?\b(export\s+(default\s+)?(async\s+)?function|res\s*(,\s*\w+\s*)?\)\s*=>)).*\z
+          - pattern-either:
+              - pattern-inside: |
+                  export default function $PAGE({..., searchParams, ...}: $TYPE) { ... }
+              - pattern-inside: |
+                  export default function $PAGE({..., searchParams, ...}) { ... }
+              - pattern-inside: |
+                  export function generateMetadata({..., searchParams, ...}: $TYPE) { ... }
+          - pattern: searchParams
+      - patterns:
+          - pattern-regex: (?s)\A(?=.*?\b(export\s+(default\s+)?(async\s+)?function|res\s*(,\s*\w+\s*)?\)\s*=>)).*\z
+          - pattern-either:
+              - pattern-inside: |
+                  export function getServerSideProps({..., query, ...}: $TYPE) { ... }
+              - pattern-inside: |
+                  export function getServerSideProps({..., query, ...}) { ... }
+              - pattern-inside: "({..., query, ...}, res, ...) => { ... }"
+          - pattern: query
+      - patterns:
+          - pattern-regex: (?s)\A(?=.*?\b(export\s+(default\s+)?(async\s+)?function|res\s*(,\s*\w+\s*)?\)\s*=>)).*\z
+          - pattern-inside: "({..., body, ...}, res, ...) => { ... }"
+          - pattern: body
+      - patterns:
+          - pattern-regex: (?s)\A(?=.*?\b(export\s+(default\s+)?(async\s+)?function|res\s*(,\s*\w+\s*)?\)\s*=>)).*\z
+          - pattern-either:
+              - pattern-inside: |
+                  export default function $PAGE($PROPS: $TYPE) { ... }
+              - pattern-inside: |
+                  export default function $PAGE($PROPS) { ... }
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          export function $HANDLER($FIRST, $PROPS: $TYPE) { ... }
+                      - pattern-inside: |
+                          export function $HANDLER($FIRST, $PROPS) { ... }
+                  - metavariable-regex:
+                      metavariable: $HANDLER
+                      regex: ^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$
+          - pattern-either:
+              - pattern: $PROPS.params
+              - pattern: $PROPS.searchParams
+          - pattern-not-inside: |
+              export const dynamicParams = false
+              ...
+      # new URL() removes ../ from a path, but not when it is decoded afterwards.
+      - pattern: decodeURIComponent($ADDRESS.pathname)
+      - pattern: decodeURI($ADDRESS.pathname)
+    pattern-propagators:
+      - patterns:
+          - pattern: $CALL(..., $FROM, ...)
+          - metavariable-regex:
+              metavariable: $CALL
+              regex: ^((path|nodePath)\.((posix|win32)\.)?)?(join|resolve|normalize)$|^(decodeURI|decodeURIComponent|unescape|String|JSON\.parse|Object\.fromEntries|url\.parse|URL\.parse|fileURLToPath|Buffer\.from|atob)$|^.*\.concat$
+        from: $FROM
+        to: $CALL
+        by-side-effect: false
+      # Each item of a list from a request.
+      - pattern-either:
+          - pattern: $FROM.$EACH(($TO, ...) => ...)
+          - pattern: $FROM.$EACH(($TO, ...) => { ... })
+        from: $FROM
+        to: $TO
+      # Text and lists that come from request data: body.name.trim(), form.get('name').
+      - patterns:
+          - patterns:
+              - pattern: $CALL(...)
+              - metavariable-regex:
+                  metavariable: $CALL
+                  regex: (?s)^.*\.(get|getAll|trim|trimStart|trimEnd|toString|valueOf|toLowerCase|toUpperCase|normalize|split|join|slice|substring|substr|replace|replaceAll|concat|pop|shift|at|flat|filter|map)$
+          - metavariable-pattern:
+              metavariable: $CALL
+              pattern: $FROM.$METHOD
+        from: $FROM
+        to: $CALL
+        by-side-effect: false
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: Number(...)
+          - pattern: parseInt(...)
+          - pattern: parseFloat(...)
+          - pattern: Number.parseInt(...)
+          - pattern: Number.parseFloat(...)
+          - pattern: Boolean(...)
+          - pattern: Math.$ROUND(...)
+      - patterns:
+          - pattern: $CHECK(...)
+          - metavariable-regex:
+              metavariable: $CHECK
+              regex: (?i)^(.*\.)?(?!.*(unsafe|unsanit|unvalid|invalid|untrusted|nosanit|skip|without|disallow))[^.]*(allow|whitelist|valid|sanit|safe|trusted|permitted)[^.]*$
+      - pattern: $PATH.basename(...)
+      - pattern: basename(...)
+      - pattern: encodeURIComponent(...)
+      - pattern: $TEXT.split("/").pop()
+      - patterns:
+          - pattern: new URL($REQ.$URL, ...)
+          - metavariable-regex:
+              metavariable: $URL
+              regex: ^(url|originalUrl)$
+      # Only the characters of a fixed list are kept, and a slash is not one of them.
+      - patterns:
+          - pattern-either:
+              - pattern: $TEXT.replace($REGEX, ...)
+              - pattern: $TEXT.replaceAll($REGEX, ...)
+          - metavariable-regex:
+              metavariable: $REGEX
+              regex: ^/\[\^((?!\\?/).)*\]\+?/[a-z]*g[a-z]*$
+      # A value that is not on a list, or that a check refuses, does not get past this point.
+      - patterns:
+          - patterns:
+              - pattern-either:
+                  - patterns:
+                      - pattern-either:
+                          - pattern-inside: |
+                              if (<... !$CHECK(..., $V, ...) ...>) $STOP
+                              ...
+                          - pattern-inside: |
+                              if (<... !(await $CHECK(..., $V, ...)) ...>) $STOP
+                              ...
+                      - pattern-not-inside: |
+                          if ($LEFT && $RIGHT) $STOP
+                          ...
+                      - metavariable-regex:
+                          metavariable: $CHECK
+                          regex: (?i)^(.*\.)?(?!.*(unsafe|unsanit|unvalid|invalid|untrusted|nosanit|skip|without|disallow))[^.]*(allow|whitelist|valid|sanit|safe|trusted|permitted)[^.]*$
+                  - patterns:
+                      - pattern-inside: |
+                          if ($V && !$CHECK(..., $V, ...)) $STOP
+                          ...
+                      - metavariable-regex:
+                          metavariable: $CHECK
+                          regex: (?i)^(.*\.)?(?!.*(unsafe|unsanit|unvalid|invalid|untrusted|nosanit|skip|without|disallow))[^.]*(allow|whitelist|valid|sanit|safe|trusted|permitted)[^.]*$
+                  - patterns:
+                      - pattern-inside: |
+                          if (<... $CHECK(..., $V, ...) ...>) $STOP
+                          ...
+                      - metavariable-regex:
+                          metavariable: $CHECK
+                          regex: (?i)^(.*\.)?(is|has|looks)_?(unsafe|invalid|untrusted|disallowed|forbidden|blocked|private|internal|reserved|loopback)
+                  - pattern-inside: |
+                      if (<... !$LIST.includes($V) ...>) $STOP
+                      ...
+                  - pattern-inside: |
+                      if (<... !$LIST.has($V) ...>) $STOP
+                      ...
+                  - pattern-inside: |
+                      if (<... !$LIST.some(<... $V ...>) ...>) $STOP
+                      ...
+                  - pattern-inside: |
+                      if (<... !($V in $LIST) ...>) $STOP
+                      ...
+                  - pattern-inside: |
+                      if (<... $LIST.indexOf($V) === -1 ...>) $STOP
+                      ...
+                  - pattern-inside: |
+                      if (<... $LIST.indexOf($V) < 0 ...>) $STOP
+                      ...
+                  - pattern-inside: |
+                      if (<... $V.includes("..") ...>) $STOP
+                      ...
+                  - pattern-inside: |
+                      if (<... $V.indexOf("..") ...>) $STOP
+                      ...
+                  - pattern-inside: |
+                      if (<... $PATH.relative($ROOT, $V).startsWith("..") ...>) $STOP
+                      ...
+                  - patterns:
+                      - pattern-either:
+                          - pattern-inside: |
+                              if (<... !$REGEX.test($V) ...>) $STOP
+                              ...
+                          - pattern-inside: |
+                              if (<... !$V.match($REGEX) ...>) $STOP
+                              ...
+                          - pattern-inside: |
+                              if (<... $V.match($REGEX) === null ...>) $STOP
+                              ...
+                      - metavariable-regex:
+                          metavariable: $REGEX
+                          regex: ^([A-Za-z_$]|/\^((?!\.[*+]).)*\$/[a-z]*$)
+                  - patterns:
+                      - pattern-inside: |
+                          if (<... $V !== "..." ...>) $STOP
+                          ...
+                      - pattern-inside: |
+                          if ($COND) $STOP
+                          ...
+                      - metavariable-regex:
+                          metavariable: $COND
+                          regex: (?s)^([^&]*\|\|\s*)?\(?([\w$.?]+)\s*!==?\s*(['"])[^'"]*\3(\s*&&\s*\2\s*!==?\s*(['"])[^'"]*\5)*\s*\)?(\s*\|\|[^&]*)?$
+              - metavariable-pattern:
+                  metavariable: $STOP
+                  pattern-either:
+                    - pattern: return ...;
+                    - pattern: throw ...;
+                    - pattern: "{ ... return ...; }"
+                    - pattern: "{ ... throw ...; }"
+                    - pattern: notFound();
+                    - pattern: "{ ... notFound(); }"
+                    - pattern: redirect("...");
+                    - pattern: '{ ... redirect("..."); }'
+                    - pattern: $V = $OTHER;
+                    - pattern: "{ ... $V = $OTHER; ... }"
+          - pattern: $V
+      # The same check, written the other way round.
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-inside: |
+                      if (<... $CHECK(..., $V, ...) ...>) { ... }
+                  - metavariable-regex:
+                      metavariable: $CHECK
+                      regex: (?i)^(.*\.)?(?!.*(unsafe|unsanit|unvalid|invalid|untrusted|nosanit|skip|without|disallow))[^.]*(allow|whitelist|valid|sanit|safe|trusted|permitted)[^.]*$
+              - pattern-inside: |
+                  if (<... $LIST.includes($V) ...>) { ... }
+              - pattern-inside: |
+                  if (<... $LIST.has($V) ...>) { ... }
+              - pattern-inside: |
+                  if (<... $V in $LIST ...>) { ... }
+              - pattern-inside: |
+                  if (<... $LIST.indexOf($V) !== -1 ...>) { ... }
+              - pattern-inside: |
+                  if (<... $LIST.indexOf($V) >= 0 ...>) { ... }
+              - pattern-inside: |
+                  if (<... !$V.includes("..") ...>) { ... }
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          if (<... $REGEX.test($V) ...>) { ... }
+                      - pattern-inside: |
+                          if (<... $V.match($REGEX) ...>) { ... }
+                  - metavariable-regex:
+                      metavariable: $REGEX
+                      regex: ^([A-Za-z_$]|/\^((?!\.[*+]).)*\$/[a-z]*$)
+              - patterns:
+                  - pattern-inside: |
+                      <... $CHECK(..., $V, ...) ...> ? $YES : $NO
+                  - metavariable-regex:
+                      metavariable: $CHECK
+                      regex: (?i)^(.*\.)?(?!.*(unsafe|unsanit|unvalid|invalid|untrusted|nosanit|skip|without|disallow))[^.]*(allow|whitelist|valid|sanit|safe|trusted|permitted)[^.]*$
+              - pattern-inside: |
+                  <... $LIST.includes($V) ...> ? $YES : $NO
+              - pattern-inside: |
+                  <... $LIST.has($V) ...> ? $YES : $NO
+              - pattern-inside: |
+                  <... $V in $LIST ...> ? $YES : $NO
+              - pattern-inside: |
+                  <... $LIST.indexOf($V) !== -1 ...> ? $YES : $NO
+              - pattern-inside: |
+                  <... $LIST.indexOf($V) >= 0 ...> ? $YES : $NO
+              - pattern-inside: |
+                  <... !$V.includes("..") ...> ? $YES : $NO
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          <... $REGEX.test($V) ...> ? $YES : $NO
+                      - pattern-inside: |
+                          <... $V.match($REGEX) ...> ? $YES : $NO
+                  - metavariable-regex:
+                      metavariable: $REGEX
+                      regex: ^([A-Za-z_$]|/\^((?!\.[*+]).)*\$/[a-z]*$)
+              - patterns:
+                  - pattern-inside: |
+                      if (<... $V === "..." ...>) { ... }
+                  - pattern-inside: |
+                      if ($COND) { ... }
+                  - metavariable-regex:
+                      metavariable: $COND
+                      regex: (?s)^([^|]*&&\s*)?\(?([\w$.?]+)\s*===?\s*(['"])[^'"]*\3(\s*\|\|\s*\2\s*===?\s*(['"])[^'"]*\5)*\s*\)?(\s*&&[^|]*)?$
+              - patterns:
+                  - pattern-inside: |
+                      <... $V === "..." ...> ? $YES : $NO
+                  - pattern-inside: |
+                      $COND ? $YES : $NO
+                  - metavariable-regex:
+                      metavariable: $COND
+                      regex: (?s)^([^|]*&&\s*)?\(?([\w$.?]+)\s*===?\s*(['"])[^'"]*\3(\s*\|\|\s*\2\s*===?\s*(['"])[^'"]*\5)*\s*\)?(\s*&&[^|]*)?$
+          - pattern: $V
+      # The answer of the check was kept in a variable first.
+      - patterns:
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $FLAG = $LIST.includes($V)
+                      ...
+                      if (!$FLAG) $STOP
+                      ...
+                  - pattern-inside: |
+                      $FLAG = $LIST.has($V)
+                      ...
+                      if (!$FLAG) $STOP
+                      ...
+                  - patterns:
+                      - pattern-either:
+                          - pattern-inside: |
+                              $FLAG = $CHECK($V, ...)
+                              ...
+                              if (!$FLAG) $STOP
+                              ...
+                          - pattern-inside: |
+                              $FLAG = await $CHECK($V, ...)
+                              ...
+                              if (!$FLAG) $STOP
+                              ...
+                      - metavariable-regex:
+                          metavariable: $CHECK
+                          regex: (?i)^(.*\.)?(?!.*(unsafe|unsanit|unvalid|invalid|untrusted|nosanit|skip|without|disallow))[^.]*(allow|whitelist|valid|sanit|safe|trusted|permitted)[^.]*$
+              - metavariable-pattern:
+                  metavariable: $STOP
+                  pattern-either:
+                    - pattern: return ...;
+                    - pattern: throw ...;
+                    - pattern: "{ ... return ...; }"
+                    - pattern: "{ ... throw ...; }"
+                    - pattern: notFound();
+                    - pattern: "{ ... notFound(); }"
+                    - pattern: redirect("...");
+                    - pattern: '{ ... redirect("..."); }'
+          - pattern: $V
+      # The resolved path was compared with the allowed folder. The same check on the raw text is not enough:
+      # /data/../etc starts with /data too.
+      - patterns:
+          - patterns:
+              - pattern-either:
+                  - patterns:
+                      - pattern-either:
+                          - pattern-inside: |
+                              if (<... !$V.startsWith(...) ...>) $STOP
+                              ...
+                          - pattern-inside: |
+                              if (<... $V.indexOf(...) !== 0 ...>) $STOP
+                              ...
+                          - pattern-inside: |
+                              $FLAG = $V.startsWith(...)
+                              ...
+                              if (!$FLAG) $STOP
+                              ...
+                      - metavariable-pattern:
+                          metavariable: $STOP
+                          pattern-either:
+                            - pattern: return ...;
+                            - pattern: throw ...;
+                            - pattern: "{ ... return ...; }"
+                            - pattern: "{ ... throw ...; }"
+                            - pattern: notFound();
+                            - pattern: "{ ... notFound(); }"
+                            - pattern: redirect("...");
+                            - pattern: '{ ... redirect("..."); }'
+                  - pattern-inside: |
+                      if (<... $V.startsWith(...) ...>) { ... }
+                  - pattern-inside: "<... $V.startsWith(...) ...> ? $YES : $NO"
+              - pattern-either:
+                  - pattern-inside: |
+                      $V = $PATH.resolve(...)
+                      ...
+                  - pattern-inside: |
+                      $V = $PATH.join(...)
+                      ...
+                  - pattern-inside: |
+                      $V = $PATH.normalize(...)
+                      ...
+                  - pattern-inside: |
+                      $V = resolve(...)
+                      ...
+                  - pattern-inside: |
+                      $V = join(...)
+                      ...
+                  - pattern-inside: |
+                      $V = $FS.realpathSync(...)
+                      ...
+                  - pattern-inside: |
+                      $V = await $FS.realpath(...)
+                      ...
+          - pattern: $V
+      - patterns:
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $RELATIVE = $PATH.relative($ROOT, $V)
+                      ...
+                      if (<... $RELATIVE.startsWith(...) ...>) $STOP
+                      ...
+                  - pattern-inside: |
+                      $RELATIVE = $PATH.relative($ROOT, $V)
+                      ...
+                      if (<... $RELATIVE.includes("..") ...>) $STOP
+                      ...
+                  - pattern-inside: |
+                      $RELATIVE = relative($ROOT, $V)
+                      ...
+                      if (<... $RELATIVE.startsWith(...) ...>) $STOP
+                      ...
+                  - pattern-inside: |
+                      $RELATIVE = relative($ROOT, $V)
+                      ...
+                      if (<... $RELATIVE.includes("..") ...>) $STOP
+                      ...
+              - metavariable-pattern:
+                  metavariable: $STOP
+                  pattern-either:
+                    - pattern: return ...;
+                    - pattern: throw ...;
+                    - pattern: "{ ... return ...; }"
+                    - pattern: "{ ... throw ...; }"
+                    - pattern: notFound();
+                    - pattern: "{ ... notFound(); }"
+                    - pattern: redirect("...");
+                    - pattern: '{ ... redirect("..."); }'
+          - pattern: $V
+      # A check that stops the request by itself, such as assertAllowedUrl(url).
+      - patterns:
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $CHECK($V, ...);
+                      ...
+                  - pattern-inside: |
+                      await $CHECK($V, ...);
+                      ...
+              - pattern-not-inside: |
+                  $ANSWER = $CHECK($V, ...);
+                  ...
+              - metavariable-regex:
+                  metavariable: $CHECK
+                  regex: (?i)^(.*\.)?(?!.*(unsafe|unsanit|unvalid|invalid|untrusted|nosanit|skip|without|disallow))[^.]*(allow|whitelist|valid|sanit|safe|trusted|permitted)[^.]*$
+          - pattern: $V
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: $FS.$FN($P, ...)
+                      - patterns:
+                          - pattern: $FS.$FN($FROM, $P, ...)
+                          - metavariable-regex:
+                              metavariable: $FN
+                              regex: ^(copyFile|cp|rename|link|symlink|copy|move)(Sync)?$
+                  - metavariable-regex:
+                      metavariable: $FS
+                      regex: ^((fs|fsp|fse|fsPromises|fsPromise|fsExtra)(\.promises)?|require\(['"](node:)?fs(/promises)?['"]\)(\.promises)?)$
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          import { $FN } from $MOD
+                          ...
+                      - pattern-inside: |
+                          { ..., $FN, ... } = require($MOD)
+                          ...
+                      - pattern-inside: |
+                          { ..., $FN, ... } = require($MOD).promises
+                          ...
+                  - metavariable-regex:
+                      metavariable: $MOD
+                      regex: ^['"`]?((node:)?fs(/promises)?|fs-extra)['"`]?$
+                  - pattern-either:
+                      - pattern: $FN($P, ...)
+                      - patterns:
+                          - pattern: $FN($FROM, $P, ...)
+                          - metavariable-regex:
+                              metavariable: $FN
+                              regex: ^(copyFile|cp|rename|link|symlink|copy|move)(Sync)?$
+          # Asking whether a file exists is left out: the read that follows is reported.
+          - metavariable-regex:
+              metavariable: $FN
+              regex: ^(readFile|writeFile|appendFile|open|unlink|rm|rmdir|readdir|mkdir|truncate|copyFile|cp|rename|link|symlink|readlink|chmod|chown|copy|move|remove|outputFile|readJson|writeJson|createReadStream|createWriteStream|opendir)(Sync)?$
+          - focus-metavariable: $P
+      # With a root option Express refuses every path that leaves that folder.
+      - patterns:
+          - pattern-either:
+              - pattern: $RES.sendFile($P, ...)
+              - pattern: $RES.download($P, ...)
+          - pattern-not: "$RES.$SEND($ANY, ..., {..., root: $ROOT, ...}, ...)"
+          - pattern-not-inside: |
+              $OPTIONS = {..., root: $ROOT, ...}
+              ...
+              $RES.$SEND($ANY, ..., $OPTIONS, ...)
+          - metavariable-regex:
+              metavariable: $RES
+              regex: ^_?(res|response)$
+          - focus-metavariable: $P
+      - patterns:
+          - pattern-either:
+              - pattern: "$RES.sendFile($ANY, {..., root: $P, ...}, ...)"
+              - pattern: "$RES.download($ANY, ..., {..., root: $P, ...}, ...)"
+          - focus-metavariable: $P
+
+  - id: leas-node-ssrf
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Request data chooses which server this server connects to.
+    metadata:
+      cwe: ["CWE-918"]
+      leas_severity: high
+      leas_title: Request data chooses which server this server connects to.
+      leas_remediation: Keep the scheme and host fixed and add request data only to the path or query, or compare the host with an allow-list before the request.
+    # Request data must reach the host part of an address. Data after a fixed origin is not reported.
+    mode: taint
+    # What an unknown function, a lookup table or a comparison returns is not what somebody sent. The functions
+    # that do hand the text on are listed under pattern-propagators.
+    options: {constant_propagation: false, taint_assume_safe_functions: true, taint_assume_safe_indexes: true, taint_assume_safe_comparisons: true}
+    pattern-sources:
+      # Text patterns let Semgrep skip a file without a request at once. The expressions that begin with
+      # (?s)\A cover the whole file and only ask whether it can hold a request at all.
+      - pattern-regex: \b(this\.)?(req|request)[?!]?\.(body|query|params|cookies|headers)\b
+      - pattern-regex: \b(this\.)?(req\.(param|header|get)|(req|request)\.(json|formData|text))\([^()]*\)
+      # Koa, Hono, and the second argument of a Next.js route handler.
+      - pattern-regex: \b(ctx|context)\.(query|params|request\.(query|body))\b
+      - pattern-regex: \bc\.req\.(query|param|json)\([^()]*\)
+      - patterns:
+          - pattern-regex: (?s)\A(?=.*?\}\s*=\s*(req|request)\b).*\z
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          const { ..., query, ... } = req
+                          ...
+                      - pattern-inside: |
+                          const { ..., query, ... } = request
+                          ...
+                  - pattern: query
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          const { ..., body, ... } = req
+                          ...
+                      - pattern-inside: |
+                          const { ..., body, ... } = request
+                          ...
+                  - pattern: body
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          const { ..., params, ... } = req
+                          ...
+                      - pattern-inside: |
+                          const { ..., params, ... } = request
+                          ...
+                  - pattern: params
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          const { ..., query: { ..., $NAME, ... }, ... } = req
+                          ...
+                      - pattern-inside: |
+                          const { ..., body: { ..., $NAME, ... }, ... } = req
+                          ...
+                      - pattern-inside: |
+                          const { ..., params: { ..., $NAME, ... }, ... } = req
+                          ...
+                  - pattern: $USE
+                  - metavariable-comparison:
+                      comparison: str($USE) == str($NAME)
+      # const { next = "/" } = req.query: Semgrep does not follow a value with a default.
+      - patterns:
+          - pattern-regex: (?s)\A(?=.*?\}\s*=\s*(await\s+)?(req|request|searchParams|props\.searchParams)\b).*\z
+          - patterns:
+              - pattern-inside: |
+                  const { ..., $NAME = $DEFAULT, ... } = $FROM
+                  ...
+              - pattern: $USE
+              - metavariable-regex:
+                  metavariable: $FROM
+                  regex: ^(await )?((req|request)\.(query|body|params|json\(\))|(props\.)?searchParams)$
+              - metavariable-comparison:
+                  comparison: str($USE) == str($NAME)
+      # The query of the request's own address. The address itself is not chosen by the sender alone.
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.nextUrl.searchParams
+              - pattern: new URL($REQ.url, ...).searchParams
+              - pattern: $URL.parse($REQ.url, true).query
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $U = new URL($REQ.url, ...)
+                          ...
+                      - pattern-inside: |
+                          $U = $REQ.nextUrl
+                          ...
+                  - pattern: $U.searchParams
+              - patterns:
+                  - pattern-inside: |
+                      $U = $URL.parse($REQ.url, true)
+                      ...
+                  - pattern: $U.query
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          const { ..., searchParams, ... } = new URL($REQ.url, ...)
+                          ...
+                      - pattern-inside: |
+                          const { ..., searchParams, ... } = $REQ.nextUrl
+                          ...
+                  - pattern: searchParams
+              - patterns:
+                  - pattern-inside: |
+                      const { ..., query, ... } = $URL.parse($REQ.url, true)
+                      ...
+                  - pattern: query
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^((c|ctx|context)\.)?_?(req|request)$
+      # Next.js pages and route handlers, and Express handlers that take the request apart. Semgrep does not follow
+      # typed destructured parameters from the declaration, so they are found by name.
+      - patterns:
+          - pattern-regex: (?s)\A(?=.*?\b(export\s+(default\s+)?(async\s+)?function|res\s*(,\s*\w+\s*)?\)\s*=>)).*\z
+          - pattern-either:
+              - pattern-inside: |
+                  export default function $PAGE({..., params, ...}: $TYPE) { ... }
+              - pattern-inside: |
+                  export default function $PAGE({..., params, ...}) { ... }
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          export function $HANDLER($FIRST, {..., params, ...}: $TYPE) { ... }
+                      - pattern-inside: |
+                          export function $HANDLER($FIRST, {..., params, ...}) { ... }
+                      - pattern-inside: |
+                          export function $HANDLER({..., params, ...}: $TYPE) { ... }
+                      - pattern-inside: |
+                          export function $HANDLER({..., params, ...}) { ... }
+                  - metavariable-regex:
+                      metavariable: $HANDLER
+                      regex: ^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|generateMetadata|getServerSideProps)$
+              - pattern-inside: "({..., params, ...}, res, ...) => { ... }"
+          - pattern: params
+          # Only the names that the project lists itself are served.
+          - pattern-not-inside: |
+              export const dynamicParams = false
+              ...
+      - patterns:
+          - pattern-regex: (?s)\A(?=.*?\b(export\s+(default\s+)?(async\s+)?function|res\s*(,\s*\w+\s*)?\)\s*=>)).*\z
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      export default function $PAGE({..., params: {..., $NAME, ...}, ...}: $TYPE) { ... }
+                  - patterns:
+                      - pattern-either:
+                          - pattern-inside: |
+                              export function $HANDLER($FIRST, {..., params: {..., $NAME, ...}, ...}: $TYPE) { ... }
+                          - pattern-inside: |
+                              export function $HANDLER({..., params: {..., $NAME, ...}, ...}: $TYPE) { ... }
+                      - metavariable-regex:
+                          metavariable: $HANDLER
+                          regex: ^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|generateMetadata|getServerSideProps)$
+              - pattern: $USE
+              - metavariable-comparison:
+                  comparison: str($USE) == str($NAME)
+              - pattern-not-inside: |
+                  export const dynamicParams = false
+                  ...
+      - patterns:
+          - pattern-regex: (?s)\A(?=.*?\b(export\s+(default\s+)?(async\s+)?function|res\s*(,\s*\w+\s*)?\)\s*=>)).*\z
+          - pattern-either:
+              - pattern-inside: |
+                  export default function $PAGE({..., searchParams, ...}: $TYPE) { ... }
+              - pattern-inside: |
+                  export default function $PAGE({..., searchParams, ...}) { ... }
+              - pattern-inside: |
+                  export function generateMetadata({..., searchParams, ...}: $TYPE) { ... }
+          - pattern: searchParams
+      - patterns:
+          - pattern-regex: (?s)\A(?=.*?\b(export\s+(default\s+)?(async\s+)?function|res\s*(,\s*\w+\s*)?\)\s*=>)).*\z
+          - pattern-either:
+              - pattern-inside: |
+                  export function getServerSideProps({..., query, ...}: $TYPE) { ... }
+              - pattern-inside: |
+                  export function getServerSideProps({..., query, ...}) { ... }
+              - pattern-inside: "({..., query, ...}, res, ...) => { ... }"
+          - pattern: query
+      - patterns:
+          - pattern-regex: (?s)\A(?=.*?\b(export\s+(default\s+)?(async\s+)?function|res\s*(,\s*\w+\s*)?\)\s*=>)).*\z
+          - pattern-inside: "({..., body, ...}, res, ...) => { ... }"
+          - pattern: body
+      - patterns:
+          - pattern-regex: (?s)\A(?=.*?\b(export\s+(default\s+)?(async\s+)?function|res\s*(,\s*\w+\s*)?\)\s*=>)).*\z
+          - pattern-either:
+              - pattern-inside: |
+                  export default function $PAGE($PROPS: $TYPE) { ... }
+              - pattern-inside: |
+                  export default function $PAGE($PROPS) { ... }
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          export function $HANDLER($FIRST, $PROPS: $TYPE) { ... }
+                      - pattern-inside: |
+                          export function $HANDLER($FIRST, $PROPS) { ... }
+                  - metavariable-regex:
+                      metavariable: $HANDLER
+                      regex: ^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$
+          - pattern-either:
+              - pattern: $PROPS.params
+              - pattern: $PROPS.searchParams
+          - pattern-not-inside: |
+              export const dynamicParams = false
+              ...
+      # A proxy that takes the address from its own path: fetch(req.url.slice(1)).
+      - pattern-regex: \b(req|request)\.(url|originalUrl|path)\.(slice|substring|substr)\([^()]*\)
+    pattern-propagators:
+      - patterns:
+          - pattern: $CALL(..., $FROM, ...)
+          - metavariable-regex:
+              metavariable: $CALL
+              regex: ^(decodeURI|decodeURIComponent|encodeURI|unescape|String|JSON\.parse|Object\.fromEntries|url\.parse|URL\.parse|url\.format|Buffer\.from|atob)$
+        from: $FROM
+        to: $CALL
+        by-side-effect: false
+      # Each item of a list from a request.
+      - pattern-either:
+          - pattern: $FROM.$EACH(($TO, ...) => ...)
+          - pattern: $FROM.$EACH(($TO, ...) => { ... })
+        from: $FROM
+        to: $TO
+      # Text and lists that come from request data: body.name.trim(), form.get('name').
+      - patterns:
+          - patterns:
+              - pattern: $CALL(...)
+              - metavariable-regex:
+                  metavariable: $CALL
+                  regex: (?s)^.*\.(get|getAll|trim|trimStart|trimEnd|toString|valueOf|toLowerCase|toUpperCase|normalize|split|join|slice|substring|substr|replace|replaceAll|concat|pop|shift|at|flat|filter|map)$
+          - metavariable-pattern:
+              metavariable: $CALL
+              pattern: $FROM.$METHOD
+        from: $FROM
+        to: $CALL
+        by-side-effect: false
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: Number(...)
+          - pattern: parseInt(...)
+          - pattern: parseFloat(...)
+          - pattern: Number.parseInt(...)
+          - pattern: Number.parseFloat(...)
+          - pattern: Boolean(...)
+          - pattern: Math.$ROUND(...)
+      - patterns:
+          - pattern: $CHECK(...)
+          - metavariable-regex:
+              metavariable: $CHECK
+              regex: (?i)^(.*\.)?(?!.*(unsafe|unsanit|unvalid|invalid|untrusted|nosanit|skip|without|disallow))[^.]*(allow|whitelist|valid|sanit|safe|trusted|permitted)[^.]*$
+      - pattern: encodeURIComponent(...)
+      # The server's own address, as in `https://${req.headers.host}/api`.
+      - pattern: $REQ.headers.host
+      - patterns:
+          - pattern-inside: "const { host } = $REQ.headers"
+          - pattern: $REQ.headers
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.headers[$NAME]
+              - pattern: $REQ.headers.get($NAME)
+              - pattern: req.header($NAME)
+              - pattern: req.get($NAME)
+          - metavariable-regex:
+              metavariable: $NAME
+              regex: (?i)^['"`](host|x-forwarded-host|x-forwarded-proto|origin|referer|referrer)['"`]$
+      # Text after a fixed start cannot change the host: `https://api.example.com/x?q=${q}`, BASE + '/x/' + id.
+      - patterns:
+          - pattern: "`$START${$REST}...`"
+          - metavariable-regex:
+              metavariable: $START
+              regex: '(?s)^(?!\s*$)(?!.*//[^/?#\\]*$)(?!https?:?$)'
+          - focus-metavariable: $REST
+      - patterns:
+          - pattern-either:
+              - pattern: "`${$FIRST}...${$REST}...`"
+              - pattern: "`$START${$FIRST}...${$REST}...`"
+          - pattern-not: "`...${$SCHEME}://${$REST}...`"
+          - pattern-not: "`...${$SCHEME}//${$REST}...`"
+          - focus-metavariable: $REST
+      - patterns:
+          - pattern-either:
+              - pattern: $START + $REST
+              - pattern: $START.concat($REST, ...)
+              - pattern: "[$START, ..., $REST, ...].join('')"
+          - metavariable-regex:
+              metavariable: $START
+              regex: '(?s)^(?![''"`]\s*[''"`]$)(?!.*//[^/?#\\\s''"`}]*[''"`]$)(?![''"`]https?:?[''"`]$)'
+          - focus-metavariable: $REST
+      # Here the slash that ends the host comes from join, or the host is an earlier part.
+      - patterns:
+          - pattern: "[$START, ..., $REST, ...].join('/')"
+          - metavariable-regex:
+              metavariable: $START
+              regex: '^(?![''"`](https?:?/{0,2})?[''"`]$)'
+          - focus-metavariable: $REST
+      - patterns:
+          - pattern: $START.concat($FIRST, ..., $REST, ...)
+          - pattern-not: $START.concat("://", $REST, ...)
+          - focus-metavariable: $REST
+      # The parts of an address after the host.
+      - patterns:
+          - pattern-either:
+              - pattern: $ADDRESS.$PART = $REST
+              - pattern: $ADDRESS.$PART += $REST
+          - metavariable-regex:
+              metavariable: $PART
+              regex: ^(pathname|search|hash)$
+          - focus-metavariable: $REST
+      - pattern: $ADDRESS.pathname
+      - pattern: $ADDRESS.search
+      - patterns:
+          - pattern: "{..., $PART: $REST, ...}"
+          - metavariable-regex:
+              metavariable: $PART
+              regex: ^(path|pathname|search|query|method|headers|body|data|json|form|params|searchParams|auth|timeout)$
+          - focus-metavariable: $REST
+      # A value that is not on a list, or that a check refuses, does not get past this point.
+      - patterns:
+          - patterns:
+              - pattern-either:
+                  - patterns:
+                      - pattern-either:
+                          - pattern-inside: |
+                              if (<... !$CHECK(..., $V, ...) ...>) $STOP
+                              ...
+                          - pattern-inside: |
+                              if (<... !(await $CHECK(..., $V, ...)) ...>) $STOP
+                              ...
+                      - pattern-not-inside: |
+                          if ($LEFT && $RIGHT) $STOP
+                          ...
+                      - metavariable-regex:
+                          metavariable: $CHECK
+                          regex: (?i)^(.*\.)?(?!.*(unsafe|unsanit|unvalid|invalid|untrusted|nosanit|skip|without|disallow))[^.]*(allow|whitelist|valid|sanit|safe|trusted|permitted)[^.]*$
+                  - patterns:
+                      - pattern-inside: |
+                          if ($V && !$CHECK(..., $V, ...)) $STOP
+                          ...
+                      - metavariable-regex:
+                          metavariable: $CHECK
+                          regex: (?i)^(.*\.)?(?!.*(unsafe|unsanit|unvalid|invalid|untrusted|nosanit|skip|without|disallow))[^.]*(allow|whitelist|valid|sanit|safe|trusted|permitted)[^.]*$
+                  - patterns:
+                      - pattern-inside: |
+                          if (<... $CHECK(..., $V, ...) ...>) $STOP
+                          ...
+                      - metavariable-regex:
+                          metavariable: $CHECK
+                          regex: (?i)^(.*\.)?(is|has|looks)_?(unsafe|invalid|untrusted|disallowed|forbidden|blocked|private|internal|reserved|loopback)
+                  - pattern-inside: |
+                      if (<... !$LIST.includes($V) ...>) $STOP
+                      ...
+                  - pattern-inside: |
+                      if (<... !$LIST.has($V) ...>) $STOP
+                      ...
+                  - pattern-inside: |
+                      if (<... !$LIST.some(<... $V ...>) ...>) $STOP
+                      ...
+                  - pattern-inside: |
+                      if (<... !($V in $LIST) ...>) $STOP
+                      ...
+                  - pattern-inside: |
+                      if (<... $LIST.indexOf($V) === -1 ...>) $STOP
+                      ...
+                  - pattern-inside: |
+                      if (<... $LIST.indexOf($V) < 0 ...>) $STOP
+                      ...
+                  - patterns:
+                      - pattern-either:
+                          - pattern-inside: |
+                              if (<... $V.$PART ...>) $STOP
+                              ...
+                          - pattern-inside: |
+                              if (<... new URL($V, ...).$PART ...>) $STOP
+                              ...
+                      - pattern-not-inside: |
+                          if (!$V.$PART) $STOP
+                          ...
+                      - metavariable-regex:
+                          metavariable: $PART
+                          regex: ^(hostname|host|origin)$
+                  - patterns:
+                      - pattern-inside: |
+                          if (<... !$V.startsWith($START) ...>) $STOP
+                          ...
+                      - metavariable-regex:
+                          metavariable: $START
+                          regex: ^(?!['"`](https?:?/{0,2}|https?://[^/'"`]*|/)?['"`]$)
+                  - patterns:
+                      - pattern-either:
+                          - pattern-inside: |
+                              if (<... !$REGEX.test($V) ...>) $STOP
+                              ...
+                          - pattern-inside: |
+                              if (<... !$V.match($REGEX) ...>) $STOP
+                              ...
+                          - pattern-inside: |
+                              if (<... $V.match($REGEX) === null ...>) $STOP
+                              ...
+                      - metavariable-regex:
+                          metavariable: $REGEX
+                          regex: ^(?!/\^?\(?(https?|http)?\??\)?:?(\\/){0,2}/[a-z]*$)
+                  - patterns:
+                      - pattern-inside: |
+                          if (<... $V !== "..." ...>) $STOP
+                          ...
+                      - pattern-inside: |
+                          if ($COND) $STOP
+                          ...
+                      - metavariable-regex:
+                          metavariable: $COND
+                          regex: (?s)^([^&]*\|\|\s*)?\(?([\w$.?]+)\s*!==?\s*(['"])[^'"]*\3(\s*&&\s*\2\s*!==?\s*(['"])[^'"]*\5)*\s*\)?(\s*\|\|[^&]*)?$
+              - metavariable-pattern:
+                  metavariable: $STOP
+                  pattern-either:
+                    - pattern: return ...;
+                    - pattern: throw ...;
+                    - pattern: "{ ... return ...; }"
+                    - pattern: "{ ... throw ...; }"
+                    - pattern: notFound();
+                    - pattern: "{ ... notFound(); }"
+                    - pattern: redirect("...");
+                    - pattern: '{ ... redirect("..."); }'
+                    - pattern: $V = $OTHER;
+                    - pattern: "{ ... $V = $OTHER; ... }"
+          - pattern: $V
+      # The same check, written the other way round.
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-inside: |
+                      if (<... $CHECK(..., $V, ...) ...>) { ... }
+                  - metavariable-regex:
+                      metavariable: $CHECK
+                      regex: (?i)^(.*\.)?(?!.*(unsafe|unsanit|unvalid|invalid|untrusted|nosanit|skip|without|disallow))[^.]*(allow|whitelist|valid|sanit|safe|trusted|permitted)[^.]*$
+              - pattern-inside: |
+                  if (<... $LIST.includes($V) ...>) { ... }
+              - pattern-inside: |
+                  if (<... $LIST.has($V) ...>) { ... }
+              - pattern-inside: |
+                  if (<... $V in $LIST ...>) { ... }
+              - pattern-inside: |
+                  if (<... $LIST.indexOf($V) !== -1 ...>) { ... }
+              - pattern-inside: |
+                  if (<... $LIST.indexOf($V) >= 0 ...>) { ... }
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          if (<... $V.$PART ...>) { ... }
+                      - pattern-inside: |
+                          if (<... new URL($V, ...).$PART ...>) { ... }
+                  - metavariable-regex:
+                      metavariable: $PART
+                      regex: ^(hostname|host|origin)$
+              - patterns:
+                  - pattern-inside: |
+                      if (<... $V.startsWith($START) ...>) { ... }
+                  - metavariable-regex:
+                      metavariable: $START
+                      regex: ^(?!['"`](https?:?/{0,2}|https?://[^/'"`]*|/)?['"`]$)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          if (<... $REGEX.test($V) ...>) { ... }
+                      - pattern-inside: |
+                          if (<... $V.match($REGEX) ...>) { ... }
+                  - metavariable-regex:
+                      metavariable: $REGEX
+                      regex: ^(?!/\^?\(?(https?|http)?\??\)?:?(\\/){0,2}/[a-z]*$)
+              - patterns:
+                  - pattern-inside: |
+                      <... $CHECK(..., $V, ...) ...> ? $YES : $NO
+                  - metavariable-regex:
+                      metavariable: $CHECK
+                      regex: (?i)^(.*\.)?(?!.*(unsafe|unsanit|unvalid|invalid|untrusted|nosanit|skip|without|disallow))[^.]*(allow|whitelist|valid|sanit|safe|trusted|permitted)[^.]*$
+              - pattern-inside: |
+                  <... $LIST.includes($V) ...> ? $YES : $NO
+              - pattern-inside: |
+                  <... $LIST.has($V) ...> ? $YES : $NO
+              - pattern-inside: |
+                  <... $V in $LIST ...> ? $YES : $NO
+              - pattern-inside: |
+                  <... $LIST.indexOf($V) !== -1 ...> ? $YES : $NO
+              - pattern-inside: |
+                  <... $LIST.indexOf($V) >= 0 ...> ? $YES : $NO
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          <... $V.$PART ...> ? $YES : $NO
+                      - pattern-inside: |
+                          <... new URL($V, ...).$PART ...> ? $YES : $NO
+                  - metavariable-regex:
+                      metavariable: $PART
+                      regex: ^(hostname|host|origin)$
+              - patterns:
+                  - pattern-inside: |
+                      <... $V.startsWith($START) ...> ? $YES : $NO
+                  - metavariable-regex:
+                      metavariable: $START
+                      regex: ^(?!['"`](https?:?/{0,2}|https?://[^/'"`]*|/)?['"`]$)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          <... $REGEX.test($V) ...> ? $YES : $NO
+                      - pattern-inside: |
+                          <... $V.match($REGEX) ...> ? $YES : $NO
+                  - metavariable-regex:
+                      metavariable: $REGEX
+                      regex: ^(?!/\^?\(?(https?|http)?\??\)?:?(\\/){0,2}/[a-z]*$)
+              - patterns:
+                  - pattern-inside: |
+                      if (<... $V === "..." ...>) { ... }
+                  - pattern-inside: |
+                      if ($COND) { ... }
+                  - metavariable-regex:
+                      metavariable: $COND
+                      regex: (?s)^([^|]*&&\s*)?\(?([\w$.?]+)\s*===?\s*(['"])[^'"]*\3(\s*\|\|\s*\2\s*===?\s*(['"])[^'"]*\5)*\s*\)?(\s*&&[^|]*)?$
+              - patterns:
+                  - pattern-inside: |
+                      <... $V === "..." ...> ? $YES : $NO
+                  - pattern-inside: |
+                      $COND ? $YES : $NO
+                  - metavariable-regex:
+                      metavariable: $COND
+                      regex: (?s)^([^|]*&&\s*)?\(?([\w$.?]+)\s*===?\s*(['"])[^'"]*\3(\s*\|\|\s*\2\s*===?\s*(['"])[^'"]*\5)*\s*\)?(\s*&&[^|]*)?$
+          - pattern: $V
+      # The answer of the check was kept in a variable first.
+      - patterns:
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $FLAG = $LIST.includes($V)
+                      ...
+                      if (!$FLAG) $STOP
+                      ...
+                  - pattern-inside: |
+                      $FLAG = $LIST.has($V)
+                      ...
+                      if (!$FLAG) $STOP
+                      ...
+                  - patterns:
+                      - pattern-either:
+                          - pattern-inside: |
+                              $FLAG = $CHECK($V, ...)
+                              ...
+                              if (!$FLAG) $STOP
+                              ...
+                          - pattern-inside: |
+                              $FLAG = await $CHECK($V, ...)
+                              ...
+                              if (!$FLAG) $STOP
+                              ...
+                      - metavariable-regex:
+                          metavariable: $CHECK
+                          regex: (?i)^(.*\.)?(?!.*(unsafe|unsanit|unvalid|invalid|untrusted|nosanit|skip|without|disallow))[^.]*(allow|whitelist|valid|sanit|safe|trusted|permitted)[^.]*$
+              - metavariable-pattern:
+                  metavariable: $STOP
+                  pattern-either:
+                    - pattern: return ...;
+                    - pattern: throw ...;
+                    - pattern: "{ ... return ...; }"
+                    - pattern: "{ ... throw ...; }"
+                    - pattern: notFound();
+                    - pattern: "{ ... notFound(); }"
+                    - pattern: redirect("...");
+                    - pattern: '{ ... redirect("..."); }'
+          - pattern: $V
+      # The host of the address was compared before the address is used.
+      - patterns:
+          - patterns:
+              - pattern-either:
+                  - patterns:
+                      - pattern-either:
+                          - pattern-inside: |
+                              $PARSED = new URL($V, ...)
+                              ...
+                              if (<... $PARSED.$PART ...>) $STOP
+                              ...
+                          - pattern-inside: |
+                              $PARSED = new URL($V, ...)
+                              ...
+                              if (<... $LIST.some(($ITEM) => <... $PARSED.$PART ...>) ...>) $STOP
+                              ...
+                      - pattern-not-inside: |
+                          $PARSED = new URL($V, ...)
+                          ...
+                          if (!$PARSED.$PART) $STOP
+                          ...
+                      - metavariable-regex:
+                          metavariable: $PART
+                          regex: ^(hostname|host|origin)$
+                  - patterns:
+                      - pattern-either:
+                          - pattern-inside: |
+                              try { ... $PARSED = new URL($V, ...); ... } catch ($E) { ... }
+                              ...
+                              if (<... $PARSED.$PART ...>) $STOP
+                              ...
+                          - pattern-inside: |
+                              try { ... $PARSED = new URL($V, ...); ... } catch ($E) { ... }
+                              ...
+                              if (<... $LIST.some(($ITEM) => <... $PARSED.$PART ...>) ...>) $STOP
+                              ...
+                      - pattern-not-inside: |
+                          try { ... $PARSED = new URL($V, ...); ... } catch ($E) { ... }
+                          ...
+                          if (!$PARSED.$PART) $STOP
+                          ...
+                      - metavariable-regex:
+                          metavariable: $PART
+                          regex: ^(hostname|host|origin)$
+                  - patterns:
+                      - pattern-either:
+                          - pattern-inside: |
+                              try { ... $PARSED = new URL($V, ...); ... } catch { ... }
+                              ...
+                              if (<... $PARSED.$PART ...>) $STOP
+                              ...
+                          - pattern-inside: |
+                              try { ... $PARSED = new URL($V, ...); ... } catch { ... }
+                              ...
+                              if (<... $LIST.some(($ITEM) => <... $PARSED.$PART ...>) ...>) $STOP
+                              ...
+                      - pattern-not-inside: |
+                          try { ... $PARSED = new URL($V, ...); ... } catch { ... }
+                          ...
+                          if (!$PARSED.$PART) $STOP
+                          ...
+                      - metavariable-regex:
+                          metavariable: $PART
+                          regex: ^(hostname|host|origin)$
+              - metavariable-pattern:
+                  metavariable: $STOP
+                  pattern-either:
+                    - pattern: return ...;
+                    - pattern: throw ...;
+                    - pattern: "{ ... return ...; }"
+                    - pattern: "{ ... throw ...; }"
+                    - pattern: notFound();
+                    - pattern: "{ ... notFound(); }"
+                    - pattern: redirect("...");
+                    - pattern: '{ ... redirect("..."); }'
+          - pattern: $V
+      - patterns:
+          - patterns:
+              - pattern-either:
+                  - patterns:
+                      - pattern-inside: |
+                          $PARSED = new URL($V, ...).$PART
+                          ...
+                          if (<... $PARSED ...>) $STOP
+                          ...
+                      - pattern-not-inside: |
+                          $PARSED = new URL($V, ...).$PART
+                          ...
+                          if (!$PARSED) $STOP
+                          ...
+                  - patterns:
+                      - pattern-inside: |
+                          const { ..., $PARSED, ... } = new URL($V, ...)
+                          ...
+                          if (<... $PARSED ...>) $STOP
+                          ...
+                      - pattern-not-inside: |
+                          const { ..., $PARSED, ... } = new URL($V, ...)
+                          ...
+                          if (!$PARSED) $STOP
+                          ...
+              - metavariable-pattern:
+                  metavariable: $STOP
+                  pattern-either:
+                    - pattern: return ...;
+                    - pattern: throw ...;
+                    - pattern: "{ ... return ...; }"
+                    - pattern: "{ ... throw ...; }"
+                    - pattern: notFound();
+                    - pattern: "{ ... notFound(); }"
+                    - pattern: redirect("...");
+                    - pattern: '{ ... redirect("..."); }'
+          - pattern: $V
+      # A check that stops the request by itself, such as assertAllowedUrl(url).
+      - patterns:
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $CHECK($V, ...);
+                      ...
+                  - pattern-inside: |
+                      await $CHECK($V, ...);
+                      ...
+              - pattern-not-inside: |
+                  $ANSWER = $CHECK($V, ...);
+                  ...
+              - metavariable-regex:
+                  metavariable: $CHECK
+                  regex: (?i)^(.*\.)?(?!.*(unsafe|unsanit|unvalid|invalid|untrusted|nosanit|skip|without|disallow))[^.]*(allow|whitelist|valid|sanit|safe|trusted|permitted)[^.]*$
+          - pattern: $V
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: $FETCH($ADDRESS, ...)
+                  - pattern-not: "$FETCH({...}, ...)"
+              - patterns:
+                  - pattern: "$FETCH({..., $KEY: $ADDRESS, ...}, ...)"
+                  - metavariable-regex:
+                      metavariable: $KEY
+                      regex: ^(url|uri|host|hostname|baseURL|prefixUrl|origin)$
+          - metavariable-regex:
+              metavariable: $FETCH
+              regex: ^((globalThis\.)?fetch|nodeFetch|axios(\.(get|post|put|patch|delete|head|options|request))?|got(\.(get|post|put|patch|delete|head|options|request|stream))?|https?\.(get|request)|undici\.(fetch|request|stream))$
+          - focus-metavariable: $ADDRESS
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  import { request } from "undici"
+                  ...
+              - pattern-inside: |
+                  { ..., request, ... } = require("undici")
+                  ...
+          - pattern: request($ADDRESS, ...)
+          - focus-metavariable: $ADDRESS
+
+  - id: leas-open-redirect
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: Request data chooses the website that a visitor is sent to.
+    metadata:
+      cwe: ["CWE-601"]
+      leas_severity: medium
+      leas_title: Request data chooses the website that a visitor is sent to.
+      leas_remediation: Redirect only to fixed paths or to an allow-list, or refuse every target that does not start with a single slash.
+    # Request data must reach the start of the target. Headers and cookies are no source: a link from somebody
+    # else cannot set them in the browser of a visitor.
+    mode: taint
+    # What an unknown function, a lookup table or a comparison returns is not what somebody sent. The functions
+    # that do hand the text on are listed under pattern-propagators.
+    options: {constant_propagation: false, taint_assume_safe_functions: true, taint_assume_safe_indexes: true, taint_assume_safe_comparisons: true}
+    pattern-sources:
+      # Text patterns let Semgrep skip a file without a request at once. The expressions that begin with
+      # (?s)\A cover the whole file and only ask whether it can hold a request at all.
+      - pattern-regex: \b(this\.)?(req|request)[?!]?\.(body|query|params)\b
+      - pattern-regex: \b(this\.)?(req\.(param)|(req|request)\.(json|formData))\([^()]*\)
+      # Koa, Hono, and the second argument of a Next.js route handler.
+      - pattern-regex: \b(ctx|context)\.(query|params|request\.(query|body))\b
+      - pattern-regex: \bc\.req\.(query|param|json)\([^()]*\)
+      - patterns:
+          - pattern-regex: (?s)\A(?=.*?\}\s*=\s*(req|request)\b).*\z
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          const { ..., query, ... } = req
+                          ...
+                      - pattern-inside: |
+                          const { ..., query, ... } = request
+                          ...
+                  - pattern: query
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          const { ..., body, ... } = req
+                          ...
+                      - pattern-inside: |
+                          const { ..., body, ... } = request
+                          ...
+                  - pattern: body
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          const { ..., params, ... } = req
+                          ...
+                      - pattern-inside: |
+                          const { ..., params, ... } = request
+                          ...
+                  - pattern: params
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          const { ..., query: { ..., $NAME, ... }, ... } = req
+                          ...
+                      - pattern-inside: |
+                          const { ..., body: { ..., $NAME, ... }, ... } = req
+                          ...
+                      - pattern-inside: |
+                          const { ..., params: { ..., $NAME, ... }, ... } = req
+                          ...
+                  - pattern: $USE
+                  - metavariable-comparison:
+                      comparison: str($USE) == str($NAME)
+      # const { next = "/" } = req.query: Semgrep does not follow a value with a default.
+      - patterns:
+          - pattern-regex: (?s)\A(?=.*?\}\s*=\s*(await\s+)?(req|request|searchParams|props\.searchParams)\b).*\z
+          - patterns:
+              - pattern-inside: |
+                  const { ..., $NAME = $DEFAULT, ... } = $FROM
+                  ...
+              - pattern: $USE
+              - metavariable-regex:
+                  metavariable: $FROM
+                  regex: ^(await )?((req|request)\.(query|body|params|json\(\))|(props\.)?searchParams)$
+              - metavariable-comparison:
+                  comparison: str($USE) == str($NAME)
+      # The query of the request's own address. The address itself is not chosen by the sender alone.
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.nextUrl.searchParams
+              - pattern: new URL($REQ.url, ...).searchParams
+              - pattern: $URL.parse($REQ.url, true).query
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $U = new URL($REQ.url, ...)
+                          ...
+                      - pattern-inside: |
+                          $U = $REQ.nextUrl
+                          ...
+                  - pattern: $U.searchParams
+              - patterns:
+                  - pattern-inside: |
+                      $U = $URL.parse($REQ.url, true)
+                      ...
+                  - pattern: $U.query
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          const { ..., searchParams, ... } = new URL($REQ.url, ...)
+                          ...
+                      - pattern-inside: |
+                          const { ..., searchParams, ... } = $REQ.nextUrl
+                          ...
+                  - pattern: searchParams
+              - patterns:
+                  - pattern-inside: |
+                      const { ..., query, ... } = $URL.parse($REQ.url, true)
+                      ...
+                  - pattern: query
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^((c|ctx|context)\.)?_?(req|request)$
+      # Next.js pages and route handlers, and Express handlers that take the request apart. Semgrep does not follow
+      # typed destructured parameters from the declaration, so they are found by name.
+      - patterns:
+          - pattern-regex: (?s)\A(?=.*?\b(export\s+(default\s+)?(async\s+)?function|res\s*(,\s*\w+\s*)?\)\s*=>)).*\z
+          - pattern-either:
+              - pattern-inside: |
+                  export default function $PAGE({..., params, ...}: $TYPE) { ... }
+              - pattern-inside: |
+                  export default function $PAGE({..., params, ...}) { ... }
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          export function $HANDLER($FIRST, {..., params, ...}: $TYPE) { ... }
+                      - pattern-inside: |
+                          export function $HANDLER($FIRST, {..., params, ...}) { ... }
+                      - pattern-inside: |
+                          export function $HANDLER({..., params, ...}: $TYPE) { ... }
+                      - pattern-inside: |
+                          export function $HANDLER({..., params, ...}) { ... }
+                  - metavariable-regex:
+                      metavariable: $HANDLER
+                      regex: ^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|generateMetadata|getServerSideProps)$
+              - pattern-inside: "({..., params, ...}, res, ...) => { ... }"
+          - pattern: params
+          # Only the names that the project lists itself are served.
+          - pattern-not-inside: |
+              export const dynamicParams = false
+              ...
+      - patterns:
+          - pattern-regex: (?s)\A(?=.*?\b(export\s+(default\s+)?(async\s+)?function|res\s*(,\s*\w+\s*)?\)\s*=>)).*\z
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      export default function $PAGE({..., params: {..., $NAME, ...}, ...}: $TYPE) { ... }
+                  - patterns:
+                      - pattern-either:
+                          - pattern-inside: |
+                              export function $HANDLER($FIRST, {..., params: {..., $NAME, ...}, ...}: $TYPE) { ... }
+                          - pattern-inside: |
+                              export function $HANDLER({..., params: {..., $NAME, ...}, ...}: $TYPE) { ... }
+                      - metavariable-regex:
+                          metavariable: $HANDLER
+                          regex: ^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|generateMetadata|getServerSideProps)$
+              - pattern: $USE
+              - metavariable-comparison:
+                  comparison: str($USE) == str($NAME)
+              - pattern-not-inside: |
+                  export const dynamicParams = false
+                  ...
+      - patterns:
+          - pattern-regex: (?s)\A(?=.*?\b(export\s+(default\s+)?(async\s+)?function|res\s*(,\s*\w+\s*)?\)\s*=>)).*\z
+          - pattern-either:
+              - pattern-inside: |
+                  export default function $PAGE({..., searchParams, ...}: $TYPE) { ... }
+              - pattern-inside: |
+                  export default function $PAGE({..., searchParams, ...}) { ... }
+              - pattern-inside: |
+                  export function generateMetadata({..., searchParams, ...}: $TYPE) { ... }
+          - pattern: searchParams
+      - patterns:
+          - pattern-regex: (?s)\A(?=.*?\b(export\s+(default\s+)?(async\s+)?function|res\s*(,\s*\w+\s*)?\)\s*=>)).*\z
+          - pattern-either:
+              - pattern-inside: |
+                  export function getServerSideProps({..., query, ...}: $TYPE) { ... }
+              - pattern-inside: |
+                  export function getServerSideProps({..., query, ...}) { ... }
+              - pattern-inside: "({..., query, ...}, res, ...) => { ... }"
+          - pattern: query
+      - patterns:
+          - pattern-regex: (?s)\A(?=.*?\b(export\s+(default\s+)?(async\s+)?function|res\s*(,\s*\w+\s*)?\)\s*=>)).*\z
+          - pattern-inside: "({..., body, ...}, res, ...) => { ... }"
+          - pattern: body
+      - patterns:
+          - pattern-regex: (?s)\A(?=.*?\b(export\s+(default\s+)?(async\s+)?function|res\s*(,\s*\w+\s*)?\)\s*=>)).*\z
+          - pattern-either:
+              - pattern-inside: |
+                  export default function $PAGE($PROPS: $TYPE) { ... }
+              - pattern-inside: |
+                  export default function $PAGE($PROPS) { ... }
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          export function $HANDLER($FIRST, $PROPS: $TYPE) { ... }
+                      - pattern-inside: |
+                          export function $HANDLER($FIRST, $PROPS) { ... }
+                  - metavariable-regex:
+                      metavariable: $HANDLER
+                      regex: ^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$
+          - pattern-either:
+              - pattern: $PROPS.params
+              - pattern: $PROPS.searchParams
+          - pattern-not-inside: |
+              export const dynamicParams = false
+              ...
+    pattern-propagators:
+      - patterns:
+          - pattern: $CALL(..., $FROM, ...)
+          - metavariable-regex:
+              metavariable: $CALL
+              regex: ^(decodeURI|decodeURIComponent|encodeURI|unescape|String|JSON\.parse|Object\.fromEntries|url\.parse|URL\.parse|url\.format|Buffer\.from|atob)$
+        from: $FROM
+        to: $CALL
+        by-side-effect: false
+      # Each item of a list from a request.
+      - pattern-either:
+          - pattern: $FROM.$EACH(($TO, ...) => ...)
+          - pattern: $FROM.$EACH(($TO, ...) => { ... })
+        from: $FROM
+        to: $TO
+      # Text and lists that come from request data: body.name.trim(), form.get('name').
+      - patterns:
+          - patterns:
+              - pattern: $CALL(...)
+              - metavariable-regex:
+                  metavariable: $CALL
+                  regex: (?s)^.*\.(get|getAll|trim|trimStart|trimEnd|toString|valueOf|toLowerCase|toUpperCase|normalize|split|join|slice|substring|substr|replace|replaceAll|concat|pop|shift|at|flat|filter|map)$
+          - metavariable-pattern:
+              metavariable: $CALL
+              pattern: $FROM.$METHOD
+        from: $FROM
+        to: $CALL
+        by-side-effect: false
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: Number(...)
+          - pattern: parseInt(...)
+          - pattern: parseFloat(...)
+          - pattern: Number.parseInt(...)
+          - pattern: Number.parseFloat(...)
+          - pattern: Boolean(...)
+          - pattern: Math.$ROUND(...)
+      - patterns:
+          - pattern: $CHECK(...)
+          - metavariable-regex:
+              metavariable: $CHECK
+              regex: (?i)^(.*\.)?(?!.*(unsafe|unsanit|unvalid|invalid|untrusted|nosanit|skip|without|disallow))[^.]*(allow|whitelist|valid|sanit|safe|trusted|permitted)[^.]*$
+      - pattern: encodeURIComponent(...)
+      # Text after a fixed start cannot change the host: `https://api.example.com/x?q=${q}`, BASE + '/x/' + id.
+      - patterns:
+          - pattern: "`$START${$REST}...`"
+          - metavariable-regex:
+              metavariable: $START
+              regex: '(?s)^(?!\s*$)(?!.*//[^/?#\\]*$)(?!https?:?$)(?!/$)'
+          - focus-metavariable: $REST
+      - patterns:
+          - pattern-either:
+              - pattern: "`${$FIRST}...${$REST}...`"
+              - pattern: "`$START${$FIRST}...${$REST}...`"
+          - pattern-not: "`...${$SCHEME}://${$REST}...`"
+          - pattern-not: "`...${$SCHEME}//${$REST}...`"
+          - focus-metavariable: $REST
+      - patterns:
+          - pattern-either:
+              - pattern: $START + $REST
+              - pattern: $START.concat($REST, ...)
+              - pattern: "[$START, ..., $REST, ...].join('')"
+          - metavariable-regex:
+              metavariable: $START
+              regex: '(?s)^(?![''"`]\s*[''"`]$)(?!.*//[^/?#\\\s''"`}]*[''"`]$)(?![''"`]https?:?[''"`]$)(?![''"`]/[''"`]$)'
+          - focus-metavariable: $REST
+      # Here the slash that ends the host comes from join, or the host is an earlier part.
+      - patterns:
+          - pattern: "[$START, ..., $REST, ...].join('/')"
+          - metavariable-regex:
+              metavariable: $START
+              regex: '^(?![''"`](https?:?/{0,2})?[''"`]$)'
+          - focus-metavariable: $REST
+      - patterns:
+          - pattern: $START.concat($FIRST, ..., $REST, ...)
+          - pattern-not: $START.concat("://", $REST, ...)
+          - focus-metavariable: $REST
+      # The parts of an address after the host.
+      - patterns:
+          - pattern-either:
+              - pattern: $ADDRESS.$PART = $REST
+              - pattern: $ADDRESS.$PART += $REST
+          - metavariable-regex:
+              metavariable: $PART
+              regex: ^(pathname|search|hash)$
+          - focus-metavariable: $REST
+      - pattern: $ADDRESS.pathname
+      - pattern: $ADDRESS.search
+      # A language or a page parameter directly after the first slash: `/${locale}/login`.
+      - patterns:
+          - pattern-either:
+              - pattern: "`/${$REST}...`"
+              - pattern: '"/" + $REST'
+          - metavariable-regex:
+              metavariable: $REST
+              regex: (?i)^(\(?(await )?(.*\.)?(params|locale|lang|language)\b|(slug|id)$)
+          - focus-metavariable: $REST
+      # A value that is not on a list, or that a check refuses, does not get past this point.
+      - patterns:
+          - patterns:
+              - pattern-either:
+                  - patterns:
+                      - pattern-either:
+                          - pattern-inside: |
+                              if (<... !$CHECK(..., $V, ...) ...>) $STOP
+                              ...
+                          - pattern-inside: |
+                              if (<... !(await $CHECK(..., $V, ...)) ...>) $STOP
+                              ...
+                      - pattern-not-inside: |
+                          if ($LEFT && $RIGHT) $STOP
+                          ...
+                      - metavariable-regex:
+                          metavariable: $CHECK
+                          regex: (?i)^(.*\.)?(?!.*(unsafe|unsanit|unvalid|invalid|untrusted|nosanit|skip|without|disallow))[^.]*(allow|whitelist|valid|sanit|safe|trusted|permitted)[^.]*$
+                  - patterns:
+                      - pattern-inside: |
+                          if ($V && !$CHECK(..., $V, ...)) $STOP
+                          ...
+                      - metavariable-regex:
+                          metavariable: $CHECK
+                          regex: (?i)^(.*\.)?(?!.*(unsafe|unsanit|unvalid|invalid|untrusted|nosanit|skip|without|disallow))[^.]*(allow|whitelist|valid|sanit|safe|trusted|permitted)[^.]*$
+                  - patterns:
+                      - pattern-inside: |
+                          if (<... $CHECK(..., $V, ...) ...>) $STOP
+                          ...
+                      - metavariable-regex:
+                          metavariable: $CHECK
+                          regex: (?i)^(.*\.)?(is|has|looks)_?(unsafe|invalid|untrusted|disallowed|forbidden|blocked|private|internal|reserved|loopback)
+                  - pattern-inside: |
+                      if (<... !$LIST.includes($V) ...>) $STOP
+                      ...
+                  - pattern-inside: |
+                      if (<... !$LIST.has($V) ...>) $STOP
+                      ...
+                  - pattern-inside: |
+                      if (<... !$LIST.some(<... $V ...>) ...>) $STOP
+                      ...
+                  - pattern-inside: |
+                      if (<... !($V in $LIST) ...>) $STOP
+                      ...
+                  - pattern-inside: |
+                      if (<... $LIST.indexOf($V) === -1 ...>) $STOP
+                      ...
+                  - pattern-inside: |
+                      if (<... $LIST.indexOf($V) < 0 ...>) $STOP
+                      ...
+                  - patterns:
+                      - pattern-either:
+                          - pattern-inside: |
+                              if (<... $V.$PART ...>) $STOP
+                              ...
+                          - pattern-inside: |
+                              if (<... new URL($V, ...).$PART ...>) $STOP
+                              ...
+                      - pattern-not-inside: |
+                          if (!$V.$PART) $STOP
+                          ...
+                      - metavariable-regex:
+                          metavariable: $PART
+                          regex: ^(hostname|host|origin)$
+                  - patterns:
+                      - pattern-inside: |
+                          if (<... !$V.startsWith($START) ...>) $STOP
+                          ...
+                      - metavariable-regex:
+                          metavariable: $START
+                          regex: ^(?!['"`](https?:?/{0,2}|https?://[^/'"`]*|/)?['"`]$)
+                  - patterns:
+                      - pattern-either:
+                          - pattern-inside: |
+                              if (<... !$REGEX.test($V) ...>) $STOP
+                              ...
+                          - pattern-inside: |
+                              if (<... !$V.match($REGEX) ...>) $STOP
+                              ...
+                          - pattern-inside: |
+                              if (<... $V.match($REGEX) === null ...>) $STOP
+                              ...
+                      - metavariable-regex:
+                          metavariable: $REGEX
+                          regex: ^(?!/\^?\(?(https?|http)?\??\)?:?(\\/){0,2}/[a-z]*$)
+                  - pattern-inside: |
+                      if (<... $V.startsWith("//") ...>) $STOP
+                      ...
+                  - patterns:
+                      - pattern-inside: |
+                          if (<... $V !== "..." ...>) $STOP
+                          ...
+                      - pattern-inside: |
+                          if ($COND) $STOP
+                          ...
+                      - metavariable-regex:
+                          metavariable: $COND
+                          regex: (?s)^([^&]*\|\|\s*)?\(?([\w$.?]+)\s*!==?\s*(['"])[^'"]*\3(\s*&&\s*\2\s*!==?\s*(['"])[^'"]*\5)*\s*\)?(\s*\|\|[^&]*)?$
+              - metavariable-pattern:
+                  metavariable: $STOP
+                  pattern-either:
+                    - pattern: return ...;
+                    - pattern: throw ...;
+                    - pattern: "{ ... return ...; }"
+                    - pattern: "{ ... throw ...; }"
+                    - pattern: notFound();
+                    - pattern: "{ ... notFound(); }"
+                    - pattern: redirect("...");
+                    - pattern: '{ ... redirect("..."); }'
+                    - pattern: $V = $OTHER;
+                    - pattern: "{ ... $V = $OTHER; ... }"
+          - pattern: $V
+      # The same check, written the other way round.
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-inside: |
+                      if (<... $CHECK(..., $V, ...) ...>) { ... }
+                  - metavariable-regex:
+                      metavariable: $CHECK
+                      regex: (?i)^(.*\.)?(?!.*(unsafe|unsanit|unvalid|invalid|untrusted|nosanit|skip|without|disallow))[^.]*(allow|whitelist|valid|sanit|safe|trusted|permitted)[^.]*$
+              - pattern-inside: |
+                  if (<... $LIST.includes($V) ...>) { ... }
+              - pattern-inside: |
+                  if (<... $LIST.has($V) ...>) { ... }
+              - pattern-inside: |
+                  if (<... $V in $LIST ...>) { ... }
+              - pattern-inside: |
+                  if (<... $LIST.indexOf($V) !== -1 ...>) { ... }
+              - pattern-inside: |
+                  if (<... $LIST.indexOf($V) >= 0 ...>) { ... }
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          if (<... $V.$PART ...>) { ... }
+                      - pattern-inside: |
+                          if (<... new URL($V, ...).$PART ...>) { ... }
+                  - metavariable-regex:
+                      metavariable: $PART
+                      regex: ^(hostname|host|origin)$
+              - patterns:
+                  - pattern-inside: |
+                      if (<... $V.startsWith($START) ...>) { ... }
+                  - metavariable-regex:
+                      metavariable: $START
+                      regex: ^(?!['"`](https?:?/{0,2}|https?://[^/'"`]*|/)?['"`]$)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          if (<... $REGEX.test($V) ...>) { ... }
+                      - pattern-inside: |
+                          if (<... $V.match($REGEX) ...>) { ... }
+                  - metavariable-regex:
+                      metavariable: $REGEX
+                      regex: ^(?!/\^?\(?(https?|http)?\??\)?:?(\\/){0,2}/[a-z]*$)
+              - pattern-inside: |
+                  if (<... $V.startsWith("//") ...>) { ... }
+              - patterns:
+                  - pattern-inside: |
+                      <... $CHECK(..., $V, ...) ...> ? $YES : $NO
+                  - metavariable-regex:
+                      metavariable: $CHECK
+                      regex: (?i)^(.*\.)?(?!.*(unsafe|unsanit|unvalid|invalid|untrusted|nosanit|skip|without|disallow))[^.]*(allow|whitelist|valid|sanit|safe|trusted|permitted)[^.]*$
+              - pattern-inside: |
+                  <... $LIST.includes($V) ...> ? $YES : $NO
+              - pattern-inside: |
+                  <... $LIST.has($V) ...> ? $YES : $NO
+              - pattern-inside: |
+                  <... $V in $LIST ...> ? $YES : $NO
+              - pattern-inside: |
+                  <... $LIST.indexOf($V) !== -1 ...> ? $YES : $NO
+              - pattern-inside: |
+                  <... $LIST.indexOf($V) >= 0 ...> ? $YES : $NO
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          <... $V.$PART ...> ? $YES : $NO
+                      - pattern-inside: |
+                          <... new URL($V, ...).$PART ...> ? $YES : $NO
+                  - metavariable-regex:
+                      metavariable: $PART
+                      regex: ^(hostname|host|origin)$
+              - patterns:
+                  - pattern-inside: |
+                      <... $V.startsWith($START) ...> ? $YES : $NO
+                  - metavariable-regex:
+                      metavariable: $START
+                      regex: ^(?!['"`](https?:?/{0,2}|https?://[^/'"`]*|/)?['"`]$)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          <... $REGEX.test($V) ...> ? $YES : $NO
+                      - pattern-inside: |
+                          <... $V.match($REGEX) ...> ? $YES : $NO
+                  - metavariable-regex:
+                      metavariable: $REGEX
+                      regex: ^(?!/\^?\(?(https?|http)?\??\)?:?(\\/){0,2}/[a-z]*$)
+              - pattern-inside: |
+                  <... $V.startsWith("//") ...> ? $YES : $NO
+              - patterns:
+                  - pattern-inside: |
+                      if (<... $V === "..." ...>) { ... }
+                  - pattern-inside: |
+                      if ($COND) { ... }
+                  - metavariable-regex:
+                      metavariable: $COND
+                      regex: (?s)^([^|]*&&\s*)?\(?([\w$.?]+)\s*===?\s*(['"])[^'"]*\3(\s*\|\|\s*\2\s*===?\s*(['"])[^'"]*\5)*\s*\)?(\s*&&[^|]*)?$
+              - patterns:
+                  - pattern-inside: |
+                      <... $V === "..." ...> ? $YES : $NO
+                  - pattern-inside: |
+                      $COND ? $YES : $NO
+                  - metavariable-regex:
+                      metavariable: $COND
+                      regex: (?s)^([^|]*&&\s*)?\(?([\w$.?]+)\s*===?\s*(['"])[^'"]*\3(\s*\|\|\s*\2\s*===?\s*(['"])[^'"]*\5)*\s*\)?(\s*&&[^|]*)?$
+          - pattern: $V
+      # The answer of the check was kept in a variable first.
+      - patterns:
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $FLAG = $LIST.includes($V)
+                      ...
+                      if (!$FLAG) $STOP
+                      ...
+                  - pattern-inside: |
+                      $FLAG = $LIST.has($V)
+                      ...
+                      if (!$FLAG) $STOP
+                      ...
+                  - patterns:
+                      - pattern-either:
+                          - pattern-inside: |
+                              $FLAG = $CHECK($V, ...)
+                              ...
+                              if (!$FLAG) $STOP
+                              ...
+                          - pattern-inside: |
+                              $FLAG = await $CHECK($V, ...)
+                              ...
+                              if (!$FLAG) $STOP
+                              ...
+                      - metavariable-regex:
+                          metavariable: $CHECK
+                          regex: (?i)^(.*\.)?(?!.*(unsafe|unsanit|unvalid|invalid|untrusted|nosanit|skip|without|disallow))[^.]*(allow|whitelist|valid|sanit|safe|trusted|permitted)[^.]*$
+              - metavariable-pattern:
+                  metavariable: $STOP
+                  pattern-either:
+                    - pattern: return ...;
+                    - pattern: throw ...;
+                    - pattern: "{ ... return ...; }"
+                    - pattern: "{ ... throw ...; }"
+                    - pattern: notFound();
+                    - pattern: "{ ... notFound(); }"
+                    - pattern: redirect("...");
+                    - pattern: '{ ... redirect("..."); }'
+          - pattern: $V
+      # The host of the address was compared before the address is used.
+      - patterns:
+          - patterns:
+              - pattern-either:
+                  - patterns:
+                      - pattern-either:
+                          - pattern-inside: |
+                              $PARSED = new URL($V, ...)
+                              ...
+                              if (<... $PARSED.$PART ...>) $STOP
+                              ...
+                          - pattern-inside: |
+                              $PARSED = new URL($V, ...)
+                              ...
+                              if (<... $LIST.some(($ITEM) => <... $PARSED.$PART ...>) ...>) $STOP
+                              ...
+                      - pattern-not-inside: |
+                          $PARSED = new URL($V, ...)
+                          ...
+                          if (!$PARSED.$PART) $STOP
+                          ...
+                      - metavariable-regex:
+                          metavariable: $PART
+                          regex: ^(hostname|host|origin)$
+                  - patterns:
+                      - pattern-either:
+                          - pattern-inside: |
+                              try { ... $PARSED = new URL($V, ...); ... } catch ($E) { ... }
+                              ...
+                              if (<... $PARSED.$PART ...>) $STOP
+                              ...
+                          - pattern-inside: |
+                              try { ... $PARSED = new URL($V, ...); ... } catch ($E) { ... }
+                              ...
+                              if (<... $LIST.some(($ITEM) => <... $PARSED.$PART ...>) ...>) $STOP
+                              ...
+                      - pattern-not-inside: |
+                          try { ... $PARSED = new URL($V, ...); ... } catch ($E) { ... }
+                          ...
+                          if (!$PARSED.$PART) $STOP
+                          ...
+                      - metavariable-regex:
+                          metavariable: $PART
+                          regex: ^(hostname|host|origin)$
+                  - patterns:
+                      - pattern-either:
+                          - pattern-inside: |
+                              try { ... $PARSED = new URL($V, ...); ... } catch { ... }
+                              ...
+                              if (<... $PARSED.$PART ...>) $STOP
+                              ...
+                          - pattern-inside: |
+                              try { ... $PARSED = new URL($V, ...); ... } catch { ... }
+                              ...
+                              if (<... $LIST.some(($ITEM) => <... $PARSED.$PART ...>) ...>) $STOP
+                              ...
+                      - pattern-not-inside: |
+                          try { ... $PARSED = new URL($V, ...); ... } catch { ... }
+                          ...
+                          if (!$PARSED.$PART) $STOP
+                          ...
+                      - metavariable-regex:
+                          metavariable: $PART
+                          regex: ^(hostname|host|origin)$
+              - metavariable-pattern:
+                  metavariable: $STOP
+                  pattern-either:
+                    - pattern: return ...;
+                    - pattern: throw ...;
+                    - pattern: "{ ... return ...; }"
+                    - pattern: "{ ... throw ...; }"
+                    - pattern: notFound();
+                    - pattern: "{ ... notFound(); }"
+                    - pattern: redirect("...");
+                    - pattern: '{ ... redirect("..."); }'
+          - pattern: $V
+      - patterns:
+          - patterns:
+              - pattern-either:
+                  - patterns:
+                      - pattern-inside: |
+                          $PARSED = new URL($V, ...).$PART
+                          ...
+                          if (<... $PARSED ...>) $STOP
+                          ...
+                      - pattern-not-inside: |
+                          $PARSED = new URL($V, ...).$PART
+                          ...
+                          if (!$PARSED) $STOP
+                          ...
+                  - patterns:
+                      - pattern-inside: |
+                          const { ..., $PARSED, ... } = new URL($V, ...)
+                          ...
+                          if (<... $PARSED ...>) $STOP
+                          ...
+                      - pattern-not-inside: |
+                          const { ..., $PARSED, ... } = new URL($V, ...)
+                          ...
+                          if (!$PARSED) $STOP
+                          ...
+              - metavariable-pattern:
+                  metavariable: $STOP
+                  pattern-either:
+                    - pattern: return ...;
+                    - pattern: throw ...;
+                    - pattern: "{ ... return ...; }"
+                    - pattern: "{ ... throw ...; }"
+                    - pattern: notFound();
+                    - pattern: "{ ... notFound(); }"
+                    - pattern: redirect("...");
+                    - pattern: '{ ... redirect("..."); }'
+          - pattern: $V
+      # A check that stops the request by itself, such as assertAllowedUrl(url).
+      - patterns:
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $CHECK($V, ...);
+                      ...
+                  - pattern-inside: |
+                      await $CHECK($V, ...);
+                      ...
+              - pattern-not-inside: |
+                  $ANSWER = $CHECK($V, ...);
+                  ...
+              - metavariable-regex:
+                  metavariable: $CHECK
+                  regex: (?i)^(.*\.)?(?!.*(unsafe|unsanit|unvalid|invalid|untrusted|nosanit|skip|without|disallow))[^.]*(allow|whitelist|valid|sanit|safe|trusted|permitted)[^.]*$
+          - pattern: $V
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: $RES.redirect($ADDRESS)
+                      - pattern: $RES.redirect($STATUS, $ADDRESS)
+                      - pattern: $RES.redirect($ADDRESS, $STATUS)
+                  - metavariable-regex:
+                      metavariable: $RES
+                      regex: ^(_?(res|response|reply)|c|ctx|context|NextResponse|Response)$
+              # The same thing by hand.
+              - patterns:
+                  - pattern-either:
+                      - pattern: $RES.setHeader($HEADER, $ADDRESS)
+                      - pattern: $RES.set($HEADER, $ADDRESS)
+                      - pattern: $RES.header($HEADER, $ADDRESS)
+                      - pattern: "$RES.writeHead($STATUS, {..., $HEADER: $ADDRESS, ...})"
+                      - pattern: "$RES.writeHead($STATUS, $REASON, {..., $HEADER: $ADDRESS, ...})"
+                  - metavariable-regex:
+                      metavariable: $HEADER
+                      regex: (?i)^['"`]?location['"`]?$
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          import { $GO } from "next/navigation"
+                          ...
+                      - pattern-inside: |
+                          { ..., $GO, ... } = require("next/navigation")
+                          ...
+                  - pattern: $GO($ADDRESS, ...)
+                  - metavariable-regex:
+                      metavariable: $GO
+                      regex: ^(redirect|permanentRedirect)$
+          - focus-metavariable: $ADDRESS
+
+  # The rules below look only at the shape of the code. LEAS uses them just for files in which Semgrep gave up
+  # following the data, so that a very large file is not checked less than a small one.
+  - id: leas-node-command-injection-exec-untraced
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: A shell command contains a value that LEAS could not trace in this large file.
+    metadata:
+      cwe: ["CWE-78"]
+      leas_severity: medium
+      leas_title: A shell command contains a value that LEAS could not trace in this large file.
+      leas_remediation: Use execFile or spawn with a fixed program and an argument array, and validate every argument against an allow-list.
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $CP = require($MOD)
+                      ...
+                  - pattern-inside: |
+                      import $CP from $MOD
+                      ...
+                  - pattern-inside: |
+                      import * as $CP from $MOD
+                      ...
+              - pattern-either:
+                  - pattern: $CP.exec($CMD, ...)
+                  - pattern: $CP.execSync($CMD, ...)
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      import { $FN } from $MOD
+                      ...
+                  - pattern-inside: |
+                      { ..., $FN, ... } = require($MOD)
+                      ...
+              - pattern: $FN($CMD, ...)
+              - metavariable-regex:
+                  metavariable: $FN
+                  regex: ^(exec|execSync)$
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      import { $IMPORTED as $FN } from $MOD
+                      ...
+                  - pattern-inside: |
+                      { ..., $IMPORTED: $FN, ... } = require($MOD)
+                      ...
+              - pattern: $FN($CMD, ...)
+              - metavariable-regex:
+                  metavariable: $IMPORTED
+                  regex: ^(exec|execSync)$
+          - pattern: require($MOD).exec($CMD, ...)
+          - pattern: require($MOD).execSync($CMD, ...)
+          # A promisified exec (util.promisify(exec)) still runs its command in a shell. The alias
+          # must be defined in the same file; execFile and spawn are not shell calls.
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      import { $FN } from $MOD
+                      ...
+                  - pattern-inside: |
+                      { ..., $FN, ... } = require($MOD)
+                      ...
+              - pattern-either:
+                  - pattern-inside: |
+                      $ALIAS = promisify($FN)
+                      ...
+                  - pattern-inside: |
+                      $ALIAS = $UTIL.promisify($FN)
+                      ...
+              - pattern: $ALIAS($CMD, ...)
+              - metavariable-regex:
+                  metavariable: $FN
+                  regex: ^exec$
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      import { $IMPORTED as $FN } from $MOD
+                      ...
+                  - pattern-inside: |
+                      { ..., $IMPORTED: $FN, ... } = require($MOD)
+                      ...
+              - pattern-either:
+                  - pattern-inside: |
+                      $ALIAS = promisify($FN)
+                      ...
+                  - pattern-inside: |
+                      $ALIAS = $UTIL.promisify($FN)
+                      ...
+              - pattern: $ALIAS($CMD, ...)
+              - metavariable-regex:
+                  metavariable: $IMPORTED
+                  regex: ^exec$
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $CP = require($MOD)
+                      ...
+                  - pattern-inside: |
+                      import $CP from $MOD
+                      ...
+                  - pattern-inside: |
+                      import * as $CP from $MOD
+                      ...
+              - pattern-either:
+                  - pattern-inside: |
+                      $ALIAS = promisify($CP.exec)
+                      ...
+                  - pattern-inside: |
+                      $ALIAS = $UTIL.promisify($CP.exec)
+                      ...
+              - pattern: $ALIAS($CMD, ...)
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $ALIAS = promisify(require($MOD).exec)
+                      ...
+                  - pattern-inside: |
+                      $ALIAS = $UTIL.promisify(require($MOD).exec)
+                      ...
+              - pattern: $ALIAS($CMD, ...)
+      # Semgrep binds import sources without quotes and require() arguments with quotes.
+      - metavariable-regex:
+          metavariable: $MOD
+          regex: ^['"`]?(node:)?child_process['"`]?$
+      - pattern-not: $F("...", ...)
+      - pattern-not: $O.$F("...", ...)
+
+  - id: leas-sql-injection-query-string-untraced
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: A database query contains a value that LEAS could not trace in this large file.
+    metadata:
+      cwe: ["CWE-89"]
+      leas_severity: medium
+      leas_title: A database query contains a value that LEAS could not trace in this large file.
+      leas_remediation: Pass values as bound parameters ($1, $2 with a values array, or a tagged sql template) instead of building the SQL text.
+    patterns:
+      - pattern-either:
+          - pattern: $DB.query($SQL, ...)
+          - pattern: "$DB.query({..., text: $SQL, ...}, ...)"
+          - pattern: $DB.$queryRawUnsafe($SQL, ...)
+          - pattern: $DB.$executeRawUnsafe($SQL, ...)
+      - pattern-either:
+          - pattern: $DB.$METHOD(`...${$VALUE}...`, ...)
+          - pattern: "$DB.$METHOD({..., text: `...${$VALUE}...`, ...}, ...)"
+          - pattern: $DB.$METHOD($LEFT + $RIGHT, ...)
+          - pattern: "$DB.$METHOD({..., text: $LEFT + $RIGHT, ...}, ...)"
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $Q = `...${$VALUE}...`
+                      ...
+                  - pattern-inside: |
+                      $Q = $LEFT + $RIGHT
+                      ...
+                  - pattern-inside: |
+                      $Q += $RIGHT
+                      ...
+              - pattern-either:
+                  - pattern: $DB.$METHOD($Q, ...)
+                  - pattern: "$DB.$METHOD({..., text: $Q, ...}, ...)"
+      - pattern-not: $DB.$METHOD("...", ...)
+      - pattern-not: "$DB.$METHOD({..., text: \"...\", ...}, ...)"
+
+  - id: leas-react-dangerously-set-inner-html-untraced
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: HTML is shown from a value that LEAS could not trace in this large file.
+    metadata:
+      cwe: ["CWE-79"]
+      leas_severity: medium
+      leas_title: HTML is shown from a value that LEAS could not trace in this large file.
+      leas_remediation: Render text through JSX, or sanitize the HTML with a vetted sanitizer such as DOMPurify immediately before rendering.
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern: "{..., __html: $HTML, ...}"
+              - pattern-not: '{..., __html: "...", ...}'
+          - patterns:
+              - pattern: <$EL dangerouslySetInnerHTML={$PROP} />
+              - pattern-not: "<$EL dangerouslySetInnerHTML={{..., __html: $ANY, ...}} />"
+          - patterns:
+              - pattern: "{..., dangerouslySetInnerHTML: $PROP, ...}"
+              - pattern-not: "{..., dangerouslySetInnerHTML: {..., __html: $ANY, ...}, ...}"
+      - pattern-not: "{..., __html: $PURIFY.sanitize(...), ...}"
+      - pattern-not: "{..., __html: sanitize(...), ...}"
+      - pattern-not: "{..., __html: sanitizeHtml(...), ...}"
+
+  - id: leas-dom-html-injection-untraced
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: HTML is written into the page from a value that LEAS could not trace in this large file.
+    metadata:
+      cwe: ["CWE-79"]
+      leas_severity: medium
+      leas_title: HTML is written into the page from a value that LEAS could not trace in this large file.
+      leas_remediation: Use textContent or DOM construction APIs, or sanitize the HTML with a vetted sanitizer before writing it.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: $EL.innerHTML = $HTML
+              - pattern: $EL.outerHTML = $HTML
+              - pattern: $EL.innerHTML += $HTML
+              - pattern: $EL.outerHTML += $HTML
+          - pattern-not: $EL.$PROP = "..."
+          - pattern-not: $EL.$PROP += "..."
+          - pattern-not: $EL.$PROP = $PURIFY.sanitize(...)
+          - pattern-not: $EL.$PROP = sanitize(...)
+          # HTML that is already in the page.
+          - pattern-not: $EL.innerHTML = $OTHER.innerHTML
+      - patterns:
+          - pattern: $EL.insertAdjacentHTML($POS, $HTML)
+          - pattern-not: $EL.insertAdjacentHTML($POS, "...")
+      - patterns:
+          - pattern-either:
+              - pattern: document.write(...)
+              - pattern: document.writeln(...)
+          - pattern-not: document.$WRITE("...")

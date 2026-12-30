@@ -1,0 +1,11 @@
+{
+  "format": "leas-browser-results/1",
+  "status": "browser-unavailable",
+  "method": "playwright",
+  "channel": "chrome",
+  "browser_version": null,
+  "playwright_version": "1.66.1",
+  "axe_version": "4.14.1",
+  "sink_connections": 0,
+  "pages": []
+}

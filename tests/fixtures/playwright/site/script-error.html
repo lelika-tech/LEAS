@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>LEAS script error fixture</title>
+<link rel="icon" href="data:,">
+</head>
+<body>
+<main>
+<h1>Script error fixture</h1>
+<p>An inline script throws and logs an error.</p>
+</main>
+<script>
+console.error('LEAS-CANARY-c0nsole-message');
+throw new TypeError('LEAS-CANARY-err0r-message');
+</script>
+</body>
+</html>

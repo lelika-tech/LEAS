@@ -1,0 +1,49 @@
+LEAS (Le Lika Engineering Assurance System)
+Copyright 2026 Le Lika AB
+
+LEAS is available under the LEAS Community License (LICENSE.md) or a separate
+paid agreement with Le Lika AB. COMMERCIAL-LICENSE.md is a notice, not an agreement.
+Third-party materials retain their own licenses.
+
+LEAS Baseline 2.0 (src/leas/policy/baseline.yaml) is LEAS-authored. It cites external
+standards by identifier and version only and contains no text copied from them:
+
+- OWASP ASVS 5.0.0, OWASP WSTG v4.2 and OWASP API Security Top 10 2023 are works of the
+  OWASP Foundation, licensed under CC BY-SA 4.0.
+- CWE is a trademark of The MITRE Corporation.
+- NIST SP 800-218 (SSDF) v1.1 is a work of the U.S. National Institute of Standards and
+  Technology.
+- WCAG 2.2 is Copyright (c) 2023 W3C(R).
+- ISO/IEC 25010:2023 is Copyright (c) ISO/IEC.
+- CIS Benchmarks(R) are products of the Center for Internet Security, Inc. LEAS is an
+  independent publication and has not been authorized, sponsored or otherwise approved
+  by CIS. LEAS makes no claim of compliance with any CIS Benchmark.
+
+LEAS invokes external scanners (Gitleaks, Semgrep, OSV-Scanner, Trivy, Syft, OWASP ZAP,
+Playwright, k6 and axe-core) as separate, operator-installed programs. None of them is
+bundled or redistributed with LEAS; each remains under its own license.
+
+src/leas/scanners/assets/gitleaks/leas-gitleaks.toml contains detection rules derived
+from the Gitleaks v8.30.1 default configuration (config/gitleaks.toml), with its path
+allowlists removed by tools/vendor_gitleaks_rules.py:
+
+  MIT License
+  Copyright (c) 2019 Zachary Rice
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.

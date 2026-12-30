@@ -1,0 +1,3 @@
+# Keep exact line endings: Windows needs CRLF in .cmd files and sh needs LF.
+*.cmd -text
+*.sh text eol=lf

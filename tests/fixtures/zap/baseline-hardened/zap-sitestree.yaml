@@ -1,0 +1,33 @@
+- node: Sites
+  children:
+  - node: http://127.0.0.1:65334
+    url: http://127.0.0.1:65334
+    method: GET
+    responseLength: 845
+    statusCode: 200
+    children:
+    - node: GET:/
+      url: http://127.0.0.1:65334/
+      method: GET
+      responseLength: 845
+      statusCode: 200
+    - node: GET:about
+      url: http://127.0.0.1:65334/about
+      method: GET
+      responseLength: 716
+      statusCode: 200
+    - node: GET:login
+      url: http://127.0.0.1:65334/login
+      method: GET
+      responseLength: 954
+      statusCode: 200
+    - node: GET:robots.txt
+      url: http://127.0.0.1:65334/robots.txt
+      method: GET
+      responseLength: 701
+      statusCode: 404
+    - node: GET:sitemap.xml
+      url: http://127.0.0.1:65334/sitemap.xml
+      method: GET
+      responseLength: 701
+      statusCode: 404

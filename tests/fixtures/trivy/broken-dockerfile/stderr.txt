@@ -1,0 +1,5 @@
+2026-12-27T00:49:49+01:00	INFO	[misconfig] Misconfiguration scanning is enabled
+2026-12-27T00:49:49+01:00	INFO	[checks-client] No downloadable checks were loaded as --skip-check-update is enabled, loading from existing cache...
+2026-12-27T00:49:49+01:00	ERROR	[misconfig] Falling back to embedded checks	err="failed to check cache: cache does not exist at \"C:\\\\leas-capture\\\\tools\\\\trivy\\\\cache\\\\policy\\\\content\""
+2026-12-27T00:49:50+01:00	ERROR	[dockerfile scanner] Failed to parse file	file_path="Dockerfile" err="parse dockerfile instruction: parse instruction \"runn\": unknown instruction: runn (did you mean run?)"
+2026-12-27T00:49:50+01:00	INFO	Detected config files	num=0

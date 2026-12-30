@@ -1,0 +1,25 @@
+{
+  "tool": "syft",
+  "version": "1.58.0",
+  "source": "C:/leas-capture/scratch/syft/capture/dependency-free-lockfiles/src",
+  "files": [
+    "pnpm/package.json",
+    "pnpm/pnpm-lock.yaml",
+    "yarn/package.json",
+    "yarn/yarn.lock"
+  ],
+  "exit_code": 0,
+  "argv": [
+    "syft.exe",
+    "scan",
+    "dir:C:\\leas-capture\\scratch\\syft\\capture\\dependency-free-lockfiles\\src",
+    "--config",
+    "C:\\leas-capture\\scratch\\syft\\capture\\dependency-free-lockfiles\\work\\leas-syft.yaml",
+    "--source-name",
+    "snapshot",
+    "--output",
+    "cyclonedx-json=C:\\leas-capture\\scratch\\syft\\capture\\dependency-free-lockfiles\\work\\sbom.cdx.json",
+    "--quiet"
+  ],
+  "captured_at": "2026-12-26T23:55:34+00:00"
+}

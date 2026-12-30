@@ -1,0 +1,15 @@
+{
+  "captured_with": "k6 2.4.0 windows/amd64, LEAS K6Adapter.prepare and runner.run against a 127.0.0.1 fixture server",
+  "paths": [
+    "/a",
+    "/hang",
+    "/b"
+  ],
+  "settings": {
+    "duration_seconds": "5",
+    "p95_ms": "250",
+    "vus": "1"
+  },
+  "exit_code": 99,
+  "duration_ms": 7061
+}

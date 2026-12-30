@@ -1,0 +1,40 @@
+{
+  "tool": "trivy",
+  "version": "0.77.0",
+  "source": "C:/leas-capture/scratch/trivy/capture/compose-only/src",
+  "files": [
+    "compose.yaml",
+    "package.json"
+  ],
+  "exit_code": 0,
+  "argv": [
+    "trivy.exe",
+    "config",
+    "--cache-dir",
+    "C:\\leas-capture\\tools\\trivy\\cache",
+    "--skip-check-update",
+    "--disable-telemetry",
+    "--skip-version-check",
+    "--config=",
+    "--ignorefile",
+    "C:\\leas-capture\\scratch\\trivy\\capture\\compose-only\\work\\leas-empty.trivyignore",
+    "--module-dir",
+    "C:\\leas-capture\\scratch\\trivy\\capture\\compose-only\\work\\modules",
+    "--severity",
+    "UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL",
+    "--file-patterns",
+    "dockerfile:(?i)(^|/)(dockerfile|containerfile)$",
+    "--skip-files",
+    "**/*.dockerignore",
+    "--format",
+    "json",
+    "--output",
+    "C:\\leas-capture\\scratch\\trivy\\capture\\compose-only\\work\\trivy.json",
+    "--exit-code",
+    "0",
+    "--timeout",
+    "600s",
+    "C:\\leas-capture\\scratch\\trivy\\capture\\compose-only\\src"
+  ],
+  "captured_at": "2026-12-26T23:49:52+00:00"
+}

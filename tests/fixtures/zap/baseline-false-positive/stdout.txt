@@ -1,0 +1,53 @@
+2183 [main] INFO  org.parosproxy.paros.Constant - Copying default configuration to C:\leas-capture\scratch\zap\cap\baseline-false-positive\zap\config.xml
+2657 [main] INFO  org.parosproxy.paros.Constant - Creating directory C:\leas-capture\scratch\zap\cap\baseline-false-positive\zap\session
+2674 [main] INFO  org.parosproxy.paros.Constant - Creating directory C:\leas-capture\scratch\zap\cap\baseline-false-positive\zap\dirbuster
+2677 [main] INFO  org.parosproxy.paros.Constant - Creating directory C:\leas-capture\scratch\zap\cap\baseline-false-positive\zap\fuzzers
+2680 [main] INFO  org.parosproxy.paros.Constant - Creating directory C:\leas-capture\scratch\zap\cap\baseline-false-positive\zap\plugin
+Job alertFilter set deleteGlobalAlerts = true
+Job alertFilter set ruleId = 10021
+Job alertFilter set context = leas
+Job alertFilter set newRisk = False Positive
+Job passiveScan-config set maxAlertsPerRule = 100
+Job passiveScan-config set scanOnlyInScope = true
+Job requestor set url = http://127.0.0.1:60880/
+Job requestor set method = GET
+Job requestor set url = http://127.0.0.1:60880/login
+Job requestor set method = GET
+Job spider set context = leas
+Job spider set url = http://127.0.0.1:60880/
+Job spider set maxDuration = 1
+Job spider set maxDepth = 5
+Job spider set maxChildren = 50
+Job spider set postForm = false
+Job export set context = leas
+Job export set type = yaml
+Job export set source = Sites Tree
+Job export set fileName = C:\leas-capture\scratch\zap\cap\baseline-false-positive\zap-sitestree.yaml
+Job report set template = traditional-json
+Job report set reportDir = C:\leas-capture\scratch\zap\cap\baseline-false-positive
+Job report set reportFile = zap-report
+Job report set displayReport = false
+Job alertFilter started
+Job: alertFilter Deleted all global alert filters
+Job: alertFilter Added context filter for context: leas alertId: 10021 new risk: False Positive
+Job alertFilter finished, time taken: 00:00:00
+Job passiveScan-config started
+Job passiveScan-config finished, time taken: 00:00:00
+Job requestor started
+Job requestor requesting URL http://127.0.0.1:60880/
+Job requestor requesting URL http://127.0.0.1:60880/login
+Job requestor finished, time taken: 00:00:00
+Job spider started
+Job spider requesting URL http://127.0.0.1:60880/
+Job spider requesting URL http://127.0.0.1:60880/login
+Job spider found 8 URLs
+Job spider finished, time taken: 00:00:00
+Job passiveScan-wait started
+Job passiveScan-wait finished, time taken: 00:00:02
+Job export started
+Job export: Exported 10 message(s) / node(s) to C:\leas-capture\scratch\zap\cap\baseline-false-positive\zap-sitestree.yaml.
+Job export finished, time taken: 00:00:00
+Job report started
+Job report generated report C:\leas-capture\scratch\zap\cap\baseline-false-positive\zap-report.json
+Job report finished, time taken: 00:00:01
+Automation plan succeeded!

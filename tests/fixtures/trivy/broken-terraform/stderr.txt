@@ -1,0 +1,8 @@
+2026-12-27T00:49:51+01:00	INFO	[misconfig] Misconfiguration scanning is enabled
+2026-12-27T00:49:51+01:00	INFO	[checks-client] No downloadable checks were loaded as --skip-check-update is enabled, loading from existing cache...
+2026-12-27T00:49:51+01:00	ERROR	[misconfig] Falling back to embedded checks	err="failed to check cache: cache does not exist at \"C:\\\\leas-capture\\\\tools\\\\trivy\\\\cache\\\\policy\\\\content\""
+2026-12-27T00:49:51+01:00	ERROR	[terraform parser] Error parsing file	module="root" file_path="infra/main.tf" cause="  bucket = " err="infra/main.tf:2,12-3,1: Invalid expression; Expected the start of an expression, but found an invalid expression token."
+2026-12-27T00:49:51+01:00	INFO	[terraform scanner] Scanning root module	file_path="infra"
+2026-12-27T00:49:51+01:00	ERROR	[terraform parser] Error parsing file	module="root" file_path="infra/main.tf" cause="  bucket = " err="infra/main.tf:2,12-3,1: Invalid expression; Expected the start of an expression, but found an invalid expression token."
+2026-12-27T00:49:51+01:00	INFO	[terraform parser] No files found, nothing to do.	module="root"
+2026-12-27T00:49:51+01:00	INFO	Detected config files	num=2

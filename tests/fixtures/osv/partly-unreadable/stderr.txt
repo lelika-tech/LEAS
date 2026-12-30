@@ -1,0 +1,8 @@
+Scanning dir C:\leas-capture\scratch\osv\capture\partly-unreadable\src
+Starting filesystem walk for root: C:\
+Scanned C:\leas-capture\scratch\osv\capture\partly-unreadable\src\package-lock.json file and found 2 packages
+Failed to determine version of {{{{ not a yarn lockfile while parsing a yarn.lock
+Scanned C:\leas-capture\scratch\osv\capture\partly-unreadable\src\tools\yarn.lock file and found 1 package
+End status: 2 dirs visited, 5 inodes visited, 2 Extract calls, 1.0478ms elapsed, 1.0478ms wall time
+Filtered 1 local/unscannable package/s from the scan.
+Loaded npm local db from C:\leas-capture\tools\osv\db/osv-scanner/npm/all.zip

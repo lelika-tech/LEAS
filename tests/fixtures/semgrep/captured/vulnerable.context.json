@@ -1,0 +1,24 @@
+{
+  "source": "C:/leas-capture/tools/semgrep/1e0a7a3d7e3223d3f8c6ca4c5a6b95ca/src",
+  "files": [
+    ".semgrepignore",
+    "app/api/accounts/route.ts",
+    "app/posts/[slug]/page.tsx",
+    "next.config.mts",
+    "node_modules/legacy-lib/index.js",
+    "payload.config.ts",
+    "src/auth/cookies.ts",
+    "src/client/dom.js",
+    "src/db/users.ts",
+    "src/legacy/old.js",
+    "src/lib/deploy.ts",
+    "src/lib/eval.js",
+    "src/lib/random.js",
+    "src/lib/shell.js",
+    "src/net/tls.cjs",
+    "src/server/cors.js",
+    "src/server/login.js"
+  ],
+  "version": "1.185.0",
+  "exit_code": 0
+}

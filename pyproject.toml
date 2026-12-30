@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "leas"
+version = "0.12.0"
+description = "Local software verification and release assurance"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "LicenseRef-LEAS-Community-1.0"
+license-files = ["LICENSE.md", "COMMERCIAL-LICENSE.md", "NOTICE"]
+dependencies = [
+    "typer>=0.16,<1",
+    "pydantic>=2.10,<3",
+    "PyYAML>=6,<7",
+    "rich>=13,<16",
+    "Jinja2>=3.1.6,<4",
+    "pywin32>=311; sys_platform == 'win32'",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8,<10"]
+
+[project.scripts]
+leas = "leas.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+packages = ["leas", "leas.scanners"]
+include-package-data = false
+
+[tool.setuptools.package-data]
+leas = [
+    "policy/baseline.yaml",
+    "templates/report.html",
+    "templates/report.css",
+    "scanners/assets/gitleaks/leas-gitleaks.toml",
+    "scanners/assets/k6/leas-load.js",
+    "scanners/assets/osv/leas-osv-scanner.toml",
+    "scanners/assets/playwright/leas-browser.mjs",
+    "scanners/assets/semgrep/leas-semgrep.yaml",
+    "scanners/assets/semgrep/requirements-win-x64.txt",
+    "scanners/assets/syft/leas-syft.yaml",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

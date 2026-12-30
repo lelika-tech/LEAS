@@ -1,0 +1,4 @@
+osv-scanner version: 2.3.8
+osv-scalibr version: 0.4.5
+commit: 408fcd6f8707999a29e7ba45e15809764cf24f67
+built at: 2026-05-08T04:54:35Z

@@ -1,0 +1,55 @@
+2103 [main] INFO  org.parosproxy.paros.Constant - Copying default configuration to C:\leas-capture\scratch\zap\cap\active-insecure\zap\config.xml
+2568 [main] INFO  org.parosproxy.paros.Constant - Creating directory C:\leas-capture\scratch\zap\cap\active-insecure\zap\session
+2583 [main] INFO  org.parosproxy.paros.Constant - Creating directory C:\leas-capture\scratch\zap\cap\active-insecure\zap\dirbuster
+2584 [main] INFO  org.parosproxy.paros.Constant - Creating directory C:\leas-capture\scratch\zap\cap\active-insecure\zap\fuzzers
+2588 [main] INFO  org.parosproxy.paros.Constant - Creating directory C:\leas-capture\scratch\zap\cap\active-insecure\zap\plugin
+Job passiveScan-config set maxAlertsPerRule = 100
+Job passiveScan-config set scanOnlyInScope = true
+Job requestor set url = http://127.0.0.1:64689/
+Job requestor set method = GET
+Job requestor set url = http://127.0.0.1:64689/login
+Job requestor set method = GET
+Job spider set context = leas
+Job spider set url = http://127.0.0.1:64689/
+Job spider set maxDuration = 1
+Job spider set maxDepth = 5
+Job spider set maxChildren = 50
+Job spider set postForm = true
+Job activeScan set context = leas
+Job activeScan set maxScanDurationInMins = 1
+Job activeScan set maxRuleDurationInMins = 1
+Job activeScan set defaultStrength = medium
+Job activeScan set defaultThreshold = medium
+Job export set context = leas
+Job export set type = yaml
+Job export set source = Sites Tree
+Job export set fileName = C:\leas-capture\scratch\zap\cap\active-insecure\zap-sitestree.yaml
+Job report set template = traditional-json
+Job report set reportDir = C:\leas-capture\scratch\zap\cap\active-insecure
+Job report set reportFile = zap-report
+Job report set displayReport = false
+Job passiveScan-config started
+Job passiveScan-config finished, time taken: 00:00:00
+Job requestor started
+Job requestor requesting URL http://127.0.0.1:64689/
+Job requestor requesting URL http://127.0.0.1:64689/login
+Job requestor finished, time taken: 00:00:00
+Job spider started
+Job spider requesting URL http://127.0.0.1:64689/
+Job spider requesting URL http://127.0.0.1:64689/login
+Job spider found 9 URLs
+Job spider finished, time taken: 00:00:00
+Job passiveScan-wait started
+Job passiveScan-wait finished, time taken: 00:00:02
+Job activeScan started
+Job activeScan set default strength to MEDIUM
+Job activeScan set default threshold to MEDIUM
+Job activeScan set rule 40026 threshold to OFF
+Job activeScan finished, time taken: 00:00:09
+Job export started
+Job export: Exported 11 message(s) / node(s) to C:\leas-capture\scratch\zap\cap\active-insecure\zap-sitestree.yaml.
+Job export finished, time taken: 00:00:00
+Job report started
+Job report generated report C:\leas-capture\scratch\zap\cap\active-insecure\zap-report.json
+Job report finished, time taken: 00:00:02
+Automation plan succeeded!

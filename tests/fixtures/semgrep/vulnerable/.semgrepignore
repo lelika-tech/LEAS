@@ -1,0 +1,4 @@
+# Target-controlled ignore file: LEAS must not let it hide snapshot files.
+src/legacy/
+src/lib/eval.js
+node_modules/

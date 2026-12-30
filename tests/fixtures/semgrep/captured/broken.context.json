@@ -1,0 +1,9 @@
+{
+  "source": "C:/leas-capture/tools/semgrep/c72779dd1b7556a3da19920baeb3b37e/src",
+  "files": [
+    "src/unfinished.ts",
+    "src/valid.js"
+  ],
+  "version": "1.185.0",
+  "exit_code": 0
+}

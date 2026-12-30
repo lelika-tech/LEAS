@@ -1,0 +1,390 @@
+{
+    "config": {
+        "duration": 5.4194198,
+        "execution": "local",
+        "script": "// LEAS bounded load check, authored by LEAS and run by the k6 adapter.\r\n// It reads only the LEAS configuration file named by LEAS_K6_CONFIG and sends GET\r\n// requests only to the configured base URL; it never loads project code.\r\nimport http from 'k6/http';\r\nimport exec from 'k6/execution';\r\nimport { sleep } from 'k6';\r\nimport { Counter } from 'k6/metrics';\r\n\r\nconst BASE_URL = /^https?:\\/\\/[^\\s/?#@\\\\]+$/;\r\nconst URL_PATH = /^\\/[^\\s?#\\x00-\\x1f\\x7f\\\\]{0,2047}$/;\r\n\r\nfunction fail(reason) {\r\n  throw new Error(`LEAS: ${reason}`);\r\n}\r\n\r\nfunction integer(value, low, high) {\r\n  if (!Number.isInteger(value) || value < low || value > high) {\r\n    fail('invalid load configuration');\r\n  }\r\n  return value;\r\n}\r\n\r\nfunction loadConfig() {\r\n  const name = __ENV.LEAS_K6_CONFIG;\r\n  if (typeof name !== 'string' || name === '') {\r\n    fail('load configuration missing');\r\n  }\r\n  const raw = JSON.parse(open(name));\r\n  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {\r\n    fail('invalid load configuration');\r\n  }\r\n  if (typeof raw.base_url !== 'string' || !BASE_URL.test(raw.base_url)) {\r\n    fail('invalid base URL');\r\n  }\r\n  if (!Array.isArray(raw.paths) || raw.paths.length < 1 || raw.paths.length > 50) {\r\n    fail('invalid path list');\r\n  }\r\n  const rate = raw.max_error_rate;\r\n  if (typeof rate !== 'number' || !(rate >= 0 && rate <= 0.5)) {\r\n    fail('invalid error rate');\r\n  }\r\n  return {\r\n    baseUrl: raw.base_url,\r\n    paths: raw.paths.map((path) => {\r\n      if (typeof path !== 'string' || !URL_PATH.test(path)) {\r\n        fail('invalid path');\r\n      }\r\n      return path;\r\n    }),\r\n    vus: integer(raw.vus, 1, 500),\r\n    durationSeconds: integer(raw.duration_seconds, 5, 600),\r\n    gracefulStopSeconds: integer(raw.graceful_stop_seconds, 1, 300),\r\n    requestTimeoutMs: integer(raw.request_timeout_ms, 1000, 300000),\r\n    p95Ms: integer(raw.p95_ms, 50, 60000),\r\n    thinkMs: integer(raw.think_ms, 0, 60000),\r\n    maxErrorRate: rate,\r\n  };\r\n}\r\n\r\n// Answers are counted by class, so rate limiting (429) is told apart from real failures.\r\nconst CLASSES = ['2xx', '3xx', '4xx', '429', '5xx', 'other'];\r\n\r\nfunction statusClass(status) {\r\n  if (status === 429) {\r\n    return '429';\r\n  }\r\n  if (status >= 200 && status < 600) {\r\n    return `${Math.floor(status / 100)}xx`;\r\n  }\r\n  return 'other';\r\n}\r\n\r\nconst config = loadConfig();\r\nconst prefix = `${config.baseUrl}/`;\r\n// The base URL has no path and every path is absolute, so the authority cannot change.\r\nconst targets = config.paths.map((path, index) => {\r\n  const url = config.baseUrl + path;\r\n  if (!url.startsWith(prefix)) {\r\n    fail('refusing a URL outside the environment');\r\n  }\r\n  return { tag: `p${index}`, url };\r\n});\r\n\r\n// Thresholds are per path only, so k6's verdict matches the adapter's per-path reading.\r\n// They also make k6 export the per-path submetrics, including those with no samples.\r\nconst thresholds = {};\r\nfor (const target of targets) {\r\n  const tag = `{leas_path:${target.tag}}`;\r\n  thresholds[`http_reqs${tag}`] = ['count>0'];\r\n  thresholds[`leas_responses${tag}`] = ['count>0'];\r\n  thresholds[`http_req_failed${tag}`] = [`rate<=${config.maxErrorRate}`];\r\n  thresholds[`http_req_duration${tag}`] = [`p(95)<=${config.p95Ms}`];\r\n  // Never crossed; they only make k6 export the count of each answer class.\r\n  for (const name of CLASSES) {\r\n    thresholds[`leas_responses{leas_path:${target.tag},leas_class:${name}}`] = ['count>=0'];\r\n  }\r\n}\r\n\r\nexport const options = {\r\n  scenarios: {\r\n    leas: {\r\n      executor: 'constant-vus',\r\n      vus: config.vus,\r\n      duration: `${config.durationSeconds}s`,\r\n      gracefulStop: `${config.gracefulStopSeconds}s`,\r\n    },\r\n  },\r\n  thresholds,\r\n  maxRedirects: 0,\r\n  discardResponseBodies: true,\r\n  insecureSkipTLSVerify: false,\r\n  throw: false,\r\n  userAgent: 'LEAS-load-check',\r\n};\r\n\r\n// Requests that received any HTTP response, as opposed to transport failures.\r\nconst responses = new Counter('leas_responses');\r\n\r\nexport default function () {\r\n  const deadline = exec.scenario.startTime + config.durationSeconds * 1000;\r\n  const count = targets.length;\r\n  // Each VU and iteration starts at a different path so slow paths cannot starve others.\r\n  const offset = (exec.vu.idInTest + exec.vu.iterationInScenario) % count;\r\n  for (let step = 0; step < count; step += 1) {\r\n    // No request starts after the configured duration; in-flight requests may finish.\r\n    if (Date.now() >= deadline) {\r\n      return;\r\n    }\r\n    const target = targets[(offset + step) % count];\r\n    const response = http.get(target.url, {\r\n      tags: { leas_path: target.tag },\r\n      timeout: `${config.requestTimeoutMs}ms`,\r\n      redirects: 0,\r\n    });\r\n    if (response.status !== 0) {\r\n      responses.add(1, { leas_path: target.tag, leas_class: statusClass(response.status) });\r\n    }\r\n    // The pause between page views; a refused or reset connection fails instantly, so\r\n    // always back off then instead of spinning. No pause runs past the load window.\r\n    const pause = response.status === 0 ? Math.max(config.thinkMs, 100) : config.thinkMs;\r\n    const left = deadline - Date.now();\r\n    if (pause > 0 && left > 0) {\r\n      sleep(Math.min(pause, left) / 1000);\r\n    }\r\n  }\r\n}\r\n"
+    },
+    "metadata": {
+        "generated_at": "2026-12-29T04:02:12.4374777+01:00",
+        "k6_version": "2.4.0"
+    },
+    "results": {
+        "checks": {
+            "metrics": [],
+            "results": []
+        },
+        "metrics": [
+            {
+                "contains": "default",
+                "name": "http_req_failed{leas_path:p0}",
+                "type": "rate",
+                "values": {
+                    "matches": 0,
+                    "rate": 0,
+                    "total": 17
+                }
+            },
+            {
+                "contains": "time",
+                "name": "http_req_duration",
+                "type": "trend",
+                "values": {
+                    "avg": 212.30624705882357,
+                    "max": 602.1162,
+                    "med": 0.5553,
+                    "min": 0,
+                    "p90": 601.0636,
+                    "p95": 601.4331
+                }
+            },
+            {
+                "contains": "default",
+                "name": "http_reqs{leas_path:p2}",
+                "type": "counter",
+                "values": {
+                    "count": 16
+                }
+            },
+            {
+                "contains": "default",
+                "name": "http_reqs{leas_path:p0}",
+                "type": "counter",
+                "values": {
+                    "count": 17
+                }
+            },
+            {
+                "contains": "time",
+                "name": "http_req_duration{expected_response:true}",
+                "type": "trend",
+                "values": {
+                    "avg": 309.24704285714296,
+                    "max": 602.1162,
+                    "med": 600.4098,
+                    "min": 0,
+                    "p90": 601.22616,
+                    "p95": 601.59457
+                }
+            },
+            {
+                "contains": "default",
+                "name": "http_reqs",
+                "type": "counter",
+                "values": {
+                    "count": 51
+                }
+            },
+            {
+                "contains": "default",
+                "name": "http_reqs{leas_path:p1}",
+                "type": "counter",
+                "values": {
+                    "count": 18
+                }
+            },
+            {
+                "contains": "default",
+                "name": "http_req_failed{leas_path:p2}",
+                "type": "rate",
+                "values": {
+                    "matches": 16,
+                    "rate": 1,
+                    "total": 16
+                }
+            },
+            {
+                "contains": "default",
+                "name": "http_req_failed",
+                "type": "rate",
+                "values": {
+                    "matches": 16,
+                    "rate": 0.3137254901960784,
+                    "total": 51
+                }
+            },
+            {
+                "contains": "time",
+                "name": "http_req_duration{leas_path:p0}",
+                "type": "trend",
+                "values": {
+                    "avg": 0.39169999999999994,
+                    "max": 1.0303,
+                    "med": 0.5335,
+                    "min": 0,
+                    "p90": 0.61208,
+                    "p95": 0.6979799999999997
+                }
+            },
+            {
+                "contains": "time",
+                "name": "http_req_duration{leas_path:p1}",
+                "type": "trend",
+                "values": {
+                    "avg": 600.9437555555555,
+                    "max": 602.1162,
+                    "med": 600.84745,
+                    "min": 600.4098,
+                    "p90": 601.59457,
+                    "p95": 601.744155
+                }
+            },
+            {
+                "contains": "time",
+                "name": "http_req_duration{leas_path:p2}",
+                "type": "trend",
+                "values": {
+                    "avg": 0.24825625,
+                    "max": 0.8484,
+                    "med": 0,
+                    "min": 0,
+                    "p90": 0.53495,
+                    "p95": 0.6201000000000001
+                }
+            },
+            {
+                "contains": "default",
+                "name": "http_req_failed{leas_path:p1}",
+                "type": "rate",
+                "values": {
+                    "matches": 0,
+                    "rate": 0,
+                    "total": 18
+                }
+            },
+            {
+                "contains": "time",
+                "name": "iteration_duration",
+                "type": "trend",
+                "values": {
+                    "avg": 602.1555333333332,
+                    "max": 604.3695,
+                    "med": 602.01,
+                    "min": 600.9791,
+                    "p90": 603.32453,
+                    "p95": 603.8508300000001
+                }
+            },
+            {
+                "contains": "default",
+                "name": "vus_max",
+                "type": "gauge",
+                "values": {
+                    "max": 2,
+                    "min": 2,
+                    "value": 2
+                }
+            },
+            {
+                "contains": "default",
+                "name": "vus",
+                "type": "gauge",
+                "values": {
+                    "max": 2,
+                    "min": 2,
+                    "value": 2
+                }
+            },
+            {
+                "contains": "default",
+                "name": "iterations",
+                "type": "counter",
+                "values": {
+                    "count": 18
+                }
+            },
+            {
+                "contains": "data",
+                "name": "data_received",
+                "type": "counter",
+                "values": {
+                    "count": 6118
+                }
+            },
+            {
+                "contains": "data",
+                "name": "data_sent",
+                "type": "counter",
+                "values": {
+                    "count": 3790
+                }
+            },
+            {
+                "contains": "default",
+                "name": "leas_responses{leas_path:p2}",
+                "type": "counter",
+                "values": {
+                    "count": 16
+                }
+            },
+            {
+                "contains": "default",
+                "name": "leas_responses{leas_path:p2,leas_class:4xx}",
+                "type": "counter",
+                "values": {
+                    "count": 0
+                }
+            },
+            {
+                "contains": "default",
+                "name": "leas_responses",
+                "type": "counter",
+                "values": {
+                    "count": 51
+                }
+            },
+            {
+                "contains": "default",
+                "name": "leas_responses{leas_path:p1,leas_class:3xx}",
+                "type": "counter",
+                "values": {
+                    "count": 0
+                }
+            },
+            {
+                "contains": "default",
+                "name": "leas_responses{leas_path:p0,leas_class:429}",
+                "type": "counter",
+                "values": {
+                    "count": 0
+                }
+            },
+            {
+                "contains": "default",
+                "name": "leas_responses{leas_path:p2,leas_class:2xx}",
+                "type": "counter",
+                "values": {
+                    "count": 0
+                }
+            },
+            {
+                "contains": "default",
+                "name": "leas_responses{leas_path:p0,leas_class:5xx}",
+                "type": "counter",
+                "values": {
+                    "count": 0
+                }
+            },
+            {
+                "contains": "default",
+                "name": "leas_responses{leas_path:p0,leas_class:other}",
+                "type": "counter",
+                "values": {
+                    "count": 0
+                }
+            },
+            {
+                "contains": "default",
+                "name": "leas_responses{leas_path:p0,leas_class:4xx}",
+                "type": "counter",
+                "values": {
+                    "count": 0
+                }
+            },
+            {
+                "contains": "default",
+                "name": "leas_responses{leas_path:p1,leas_class:5xx}",
+                "type": "counter",
+                "values": {
+                    "count": 0
+                }
+            },
+            {
+                "contains": "default",
+                "name": "leas_responses{leas_path:p1,leas_class:4xx}",
+                "type": "counter",
+                "values": {
+                    "count": 0
+                }
+            },
+            {
+                "contains": "default",
+                "name": "leas_responses{leas_path:p2,leas_class:other}",
+                "type": "counter",
+                "values": {
+                    "count": 0
+                }
+            },
+            {
+                "contains": "default",
+                "name": "leas_responses{leas_path:p0,leas_class:3xx}",
+                "type": "counter",
+                "values": {
+                    "count": 0
+                }
+            },
+            {
+                "contains": "default",
+                "name": "leas_responses{leas_path:p1,leas_class:429}",
+                "type": "counter",
+                "values": {
+                    "count": 0
+                }
+            },
+            {
+                "contains": "default",
+                "name": "leas_responses{leas_path:p0}",
+                "type": "counter",
+                "values": {
+                    "count": 17
+                }
+            },
+            {
+                "contains": "default",
+                "name": "leas_responses{leas_path:p1}",
+                "type": "counter",
+                "values": {
+                    "count": 18
+                }
+            },
+            {
+                "contains": "default",
+                "name": "leas_responses{leas_path:p1,leas_class:2xx}",
+                "type": "counter",
+                "values": {
+                    "count": 18
+                }
+            },
+            {
+                "contains": "default",
+                "name": "leas_responses{leas_path:p2,leas_class:3xx}",
+                "type": "counter",
+                "values": {
+                    "count": 0
+                }
+            },
+            {
+                "contains": "default",
+                "name": "leas_responses{leas_path:p2,leas_class:5xx}",
+                "type": "counter",
+                "values": {
+                    "count": 16
+                }
+            },
+            {
+                "contains": "default",
+                "name": "leas_responses{leas_path:p1,leas_class:other}",
+                "type": "counter",
+                "values": {
+                    "count": 0
+                }
+            },
+            {
+                "contains": "default",
+                "name": "leas_responses{leas_path:p2,leas_class:429}",
+                "type": "counter",
+                "values": {
+                    "count": 0
+                }
+            },
+            {
+                "contains": "default",
+                "name": "leas_responses{leas_path:p0,leas_class:2xx}",
+                "type": "counter",
+                "values": {
+                    "count": 17
+                }
+            }
+        ]
+    },
+    "version": "1.0.0"
+}

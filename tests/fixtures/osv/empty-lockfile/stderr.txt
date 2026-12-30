@@ -1,0 +1,5 @@
+Scanning dir C:\leas-capture\scratch\osv\capture\empty-lockfile\src
+Starting filesystem walk for root: C:\
+Scanned C:\leas-capture\scratch\osv\capture\empty-lockfile\src\package-lock.json file and found 0 packages
+End status: 1 dirs visited, 3 inodes visited, 1 Extract calls, 3.809ms elapsed, 3.809ms wall time
+No package sources found, --help for usage information.

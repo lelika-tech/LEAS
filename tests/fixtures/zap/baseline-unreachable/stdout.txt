@@ -1,0 +1,46 @@
+2057 [main] INFO  org.parosproxy.paros.Constant - Copying default configuration to C:\leas-capture\scratch\zap\cap\baseline-unreachable\zap\config.xml
+2496 [main] INFO  org.parosproxy.paros.Constant - Creating directory C:\leas-capture\scratch\zap\cap\baseline-unreachable\zap\session
+2514 [main] INFO  org.parosproxy.paros.Constant - Creating directory C:\leas-capture\scratch\zap\cap\baseline-unreachable\zap\dirbuster
+2514 [main] INFO  org.parosproxy.paros.Constant - Creating directory C:\leas-capture\scratch\zap\cap\baseline-unreachable\zap\fuzzers
+2514 [main] INFO  org.parosproxy.paros.Constant - Creating directory C:\leas-capture\scratch\zap\cap\baseline-unreachable\zap\plugin
+Job passiveScan-config set maxAlertsPerRule = 100
+Job passiveScan-config set scanOnlyInScope = true
+Job requestor set url = http://127.0.0.1:52521/
+Job requestor set method = GET
+Job requestor set url = http://127.0.0.1:52521/login
+Job requestor set method = GET
+Job spider set context = leas
+Job spider set url = http://127.0.0.1:52521/
+Job spider set maxDuration = 1
+Job spider set maxDepth = 5
+Job spider set maxChildren = 50
+Job spider set postForm = false
+Job export set context = leas
+Job export set type = yaml
+Job export set source = Sites Tree
+Job export set fileName = C:\leas-capture\scratch\zap\cap\baseline-unreachable\zap-sitestree.yaml
+Job report set template = traditional-json
+Job report set reportDir = C:\leas-capture\scratch\zap\cap\baseline-unreachable
+Job report set reportFile = zap-report
+Job report set displayReport = false
+Job passiveScan-config started
+Job passiveScan-config finished, time taken: 00:00:00
+Job requestor started
+Job requestor requesting URL http://127.0.0.1:52521/
+Error sending message  in job requestor : org.apache.hc.client5.http.HttpHostConnectException: Connect to http://127.0.0.1:52521 failed: Connection refused: getsockopt
+Job requestor finished, time taken: 00:00:00
+Job spider started
+Job spider requesting URL http://127.0.0.1:52521/
+Job spider requesting URL http://127.0.0.1:52521/login
+Job spider finished, time taken: 00:00:00
+Job export started
+Job export: Exported 1 message(s) / node(s) to C:\leas-capture\scratch\zap\cap\baseline-unreachable\zap-sitestree.yaml.
+Job export finished, time taken: 00:00:00
+Job report started
+Job report generated report C:\leas-capture\scratch\zap\cap\baseline-unreachable\zap-report.json
+Job report finished, time taken: 00:00:01
+Automation plan failures:
+	Job spider failed to access URL http://127.0.0.1:52521/ : Connect to http://127.0.0.1:52521 failed: Connection refused: getsockopt
+	Job spider failed to access URL http://127.0.0.1:52521/login : Connect to http://127.0.0.1:52521 failed: Connection refused: getsockopt
+Automation plan warnings:
+	Error sending message  in job requestor : org.apache.hc.client5.http.HttpHostConnectException: Connect to http://127.0.0.1:52521 failed: Connection refused: getsockopt

@@ -1,0 +1,13 @@
+{
+  "source": "C:/leas-capture/tools/semgrep/781e6561f4c721dad4434a834c4a4188/src",
+  "files": [
+    "app/api/items/route.ts",
+    "app/page.tsx",
+    "next.config.mts",
+    "src/db/users.ts",
+    "src/lib/util.ts",
+    "src/server/app.js"
+  ],
+  "version": "1.185.0",
+  "exit_code": 0
+}

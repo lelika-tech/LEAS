@@ -1,0 +1,27 @@
+{
+  "tool": "syft",
+  "version": "1.58.0",
+  "source": "C:/leas-capture/scratch/syft/capture/formats/src",
+  "files": [
+    "bun/bun.lock",
+    "bun/package.json",
+    "pnpm/package.json",
+    "pnpm/pnpm-lock.yaml",
+    "yarn/package.json",
+    "yarn/yarn.lock"
+  ],
+  "exit_code": 0,
+  "argv": [
+    "syft.exe",
+    "scan",
+    "dir:C:\\leas-capture\\scratch\\syft\\capture\\formats\\src",
+    "--config",
+    "C:\\leas-capture\\scratch\\syft\\capture\\formats\\work\\leas-syft.yaml",
+    "--source-name",
+    "snapshot",
+    "--output",
+    "cyclonedx-json=C:\\leas-capture\\scratch\\syft\\capture\\formats\\work\\sbom.cdx.json",
+    "--quiet"
+  ],
+  "captured_at": "2026-12-26T23:54:02+00:00"
+}

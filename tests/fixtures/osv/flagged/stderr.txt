@@ -1,0 +1,5 @@
+Scanning dir C:\leas-capture\scratch\osv\capture\flagged\src
+Starting filesystem walk for root: C:\
+Scanned C:\leas-capture\scratch\osv\capture\flagged\src\package-lock.json file and found 2 packages
+End status: 1 dirs visited, 3 inodes visited, 1 Extract calls, 1.1491ms elapsed, 1.1491ms wall time
+Loaded npm local db from C:\leas-capture\tools\osv\db/osv-scanner/npm/all.zip

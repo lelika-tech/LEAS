@@ -1,0 +1,95 @@
+# Python build and test artefacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+/build/
+/dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# Virtual environments
+.venv/
+/venv/
+/env/
+
+# Editors and IDEs
+.vscode/
+.idea/
+.vs/
+*.swp
+*.swo
+*~
+
+# LEAS state. LEAS refuses a state directory inside the project it verifies,
+# so these only matter if state is ever created next to the sources.
+/.leas-state/
+/leas-state/
+observations.sqlite3
+observations.sqlite3-*
+*.sqlite
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+*.whl
+
+# Evidence, reports and scanner output produced while trying LEAS locally.
+# Anchored to the repository root: tests/fixtures holds recorded scanner
+# output that must stay under version control.
+/evidence/
+/reports/
+/scan-output/
+/scan-results/
+/out/
+/backups/
+/artifacts/
+/audit*.json
+/findings*.json
+/gate*.json
+/status*.json
+/journal*.json
+/verify-*.json
+/*.manifest.csv
+/SECURITY-REVIEW.md
+/report.html
+/report.json
+/leas-report*.html
+/leas-report*.json
+/sbom*.json
+/*.sarif
+/*.log
+/gitleaks-report*.json
+/semgrep-*.json
+/osv-*.json
+/trivy-*.json
+/zap-*.html
+/zap-*.xml
+/k6-summary*.json
+
+# Private field notes and local archives are not release files.
+/field-test*
+/*.zip
+
+# Local environment files and credentials
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.bak
+*.private
+
+# Operating system files
+.DS_Store
+._*
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/

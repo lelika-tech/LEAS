@@ -1,0 +1,30 @@
+# LEAS-authored Syft configuration. It is passed with --config, so Syft reads no
+# .syft.yaml from the working directory, the user profile or ProgramData.
+# Cataloguing stays local: no update check, enrichment or remote lookups.
+check-for-app-update: false
+enrich: []
+cache:
+  # An empty directory keeps Syft's download cache in memory.
+  dir: ''
+compliance:
+  missing-name: drop
+  missing-version: stub
+golang:
+  search-local-mod-cache-licenses: false
+  search-local-vendor-licenses: false
+  search-remote-licenses: false
+  use-packages-lib: false
+java:
+  use-network: false
+  use-maven-local-repository: false
+  resolve-transitive-dependencies: false
+javascript:
+  search-remote-licenses: false
+  # yarn.lock does not mark development dependencies, so every lockfile type is
+  # catalogued the same way: all locked dependencies are listed.
+  include-dev-dependencies: true
+python:
+  search-remote-licenses: false
+  guess-unpinned-requirements: false
+cpp:
+  vcpkg-allow-git-clone: false

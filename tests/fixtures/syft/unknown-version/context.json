@@ -1,0 +1,24 @@
+{
+  "tool": "syft",
+  "version": "1.58.0",
+  "source": "C:/leas-capture/scratch/syft/capture/unknown-version/src",
+  "files": [
+    "package-lock.json",
+    "package.json",
+    "packages/a/package.json"
+  ],
+  "exit_code": 0,
+  "argv": [
+    "syft.exe",
+    "scan",
+    "dir:C:\\leas-capture\\scratch\\syft\\capture\\unknown-version\\src",
+    "--config",
+    "C:\\leas-capture\\scratch\\syft\\capture\\unknown-version\\work\\leas-syft.yaml",
+    "--source-name",
+    "snapshot",
+    "--output",
+    "cyclonedx-json=C:\\leas-capture\\scratch\\syft\\capture\\unknown-version\\work\\sbom.cdx.json",
+    "--quiet"
+  ],
+  "captured_at": "2026-12-26T23:54:06+00:00"
+}
