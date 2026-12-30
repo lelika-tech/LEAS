@@ -1,4 +1,4 @@
-# LEAS architecture, contracts and threat model (0.12.0 candidate)
+# LEAS architecture, contracts and threat model (0.12.0b1)
 
 Operational procedures and version-specific test coverage are in [operations.md](operations.md) and standards provenance in [standards.md](standards.md).
 
@@ -214,7 +214,7 @@ Managed exports require a new file outside the application and its state. State 
 
 ## Implemented versus planned
 
-**Implemented in the 0.12.0 candidate:** everything in this document except the items below.
+**Implemented in 0.12.0b1:** everything in this document except the items below.
 
 **Planned:**
 

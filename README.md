@@ -6,7 +6,7 @@ LEAS checks a JavaScript or TypeScript project on your own computer and tells yo
 
 LEAS runs well-known free scanners for you and turns their results into one list: what is wrong, why it matters, how to fix it, and in which file.
 
-> **Status: 0.12.0, a beta for testing.** Tested on Windows x64. macOS and Linux have not been tested. It is not a finished release, so please report what goes wrong.
+> **Status: 0.12.0b1, a beta for testing.** Tested on Windows x64. macOS and Linux have not been tested. It is not a finished release, so please report what goes wrong.
 
 ## Start here
 

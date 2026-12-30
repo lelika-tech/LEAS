@@ -2,7 +2,7 @@
 
 This tutorial takes you from an empty state directory to a release-gate decision on a small synthetic Node.js project. You will discover a project, initialize LEAS, run an audit, read the results, resolve a failing requirement, produce reports, and learn how scanners, test environments, risk acceptance, CI and AI agents fit in.
 
-Examples are adapted from a Windows PowerShell 5.1 session for LEAS 0.6.0 and updated for the 0.12.0 candidate. `doctor` will show the installed version. Output is abbreviated and digests are shortened to eight hexadecimal characters. LEAS prints the same JSON on Linux; only the shell syntax, the path separators and the hashing command differ.
+Examples are adapted from a Windows PowerShell 5.1 session for LEAS 0.6.0 and updated for 0.12.0b1. `doctor` will show the installed version. Output is abbreviated and digests are shortened to eight hexadecimal characters. LEAS prints the same JSON on Linux; only the shell syntax, the path separators and the hashing command differ.
 
 **Fast path.** If you only want to check a project, you do not need this tutorial: follow [Start here](../README.md#start-here) in the README. You then type `leas`, choose a folder and get a numbered list of what to fix. The rest of this tutorial explains the individual commands behind it, which you need for CI, risk acceptance and the dynamic checks.
 
@@ -192,7 +192,7 @@ leas doctor
 ```json
 {
   "schema_version": 2,
-  "leas_version": "0.12.0",
+  "leas_version": "0.12.0b1",
   "built_in_methods": ["release-notes", "node-lockfile", "container-definition"],
   "scanner_integrations": [
     {"name": "Semgrep", "tool": "semgrep", "status": "implemented",

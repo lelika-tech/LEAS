@@ -355,7 +355,7 @@ LOG_VARIATIONS = {
 
 @pytest.mark.parametrize("vary", LOG_VARIATIONS.values(), ids=LOG_VARIATIONS)
 def test_harmless_variations_of_the_log_format_stay_routine(vary, tmp_path: Path) -> None:
-    text = (FIXTURES / "clean" / "stderr.txt").read_bytes().decode("utf-8")
+    text = (FIXTURES / "clean" / "stderr.txt").read_bytes().decode("utf-8").replace("\r\n", "\n")
     assert vary(text) != text
     assert replay("clean", tmp_path, stderr=vary(text).encode("utf-8")).complete
 

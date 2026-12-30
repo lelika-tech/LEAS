@@ -479,12 +479,12 @@ def _rewrite(path: Path, content: bytes) -> None:
 
 
 @pytest.mark.parametrize(("change", "at", "detail"), [
-    (lambda root: (root / "new.txt").write_bytes(b"new"), 3, "entries were added, removed or renamed in it: the project folder itself"),
-    (lambda root: (root / "a.txt").unlink(), 3, "entries were added, removed or renamed in it: the project folder itself"),
-    (lambda root: (root / "sub" / "d.txt").write_bytes(b"d"), 5, "entries were added, removed or renamed in it: 'sub'"),
-    (lambda root: _rewrite(root / "a.txt", b"other content"), 3, "its size and modification time"),
-    (lambda root: _rewrite(root / "a.txt", b"SAME CONTENT"), 3, "its content changed: 'a.txt'"),
-    (lambda root: (root / "b.txt").unlink(), 1, "it disappeared: 'b.txt'"),
+    (lambda root: (root / "new.txt").write_bytes(b"new"), 3, ("entries were added, removed or renamed in it: the project folder itself",)),
+    (lambda root: (root / "a.txt").unlink(), 3, ("entries were added, removed or renamed in it: the project folder itself",)),
+    (lambda root: (root / "sub" / "d.txt").write_bytes(b"d"), 5, ("entries were added, removed or renamed in it: 'sub'",)),
+    (lambda root: _rewrite(root / "a.txt", b"other content"), 3, ("its size", "modification time")),
+    (lambda root: _rewrite(root / "a.txt", b"SAME CONTENT"), 3, ("its content changed: 'a.txt'",)),
+    (lambda root: (root / "b.txt").unlink(), 1, ("it disappeared: 'b.txt'",)),
 ])
 def test_a_real_change_during_collection_makes_a_fresh_read(small_tree, monkeypatch, change, at, detail):
     from leas.discovery import collect
@@ -492,7 +492,7 @@ def test_a_real_change_during_collection_makes_a_fresh_read(small_tree, monkeypa
     seen: list[str] = []
     _change_while_reading(monkeypatch, lambda _: change(small_tree), at=at)
     snapshot = collect(small_tree, b"k" * 32, 30, notice=seen.append)
-    assert len(seen) == 1 and detail in seen[0] and "try 2 of 3" in seen[0]
+    assert len(seen) == 1 and all(part in seen[0] for part in detail) and "try 2 of 3" in seen[0]
     # The fresh read describes the project as it is now, never a mix of both versions.
     monkeypatch.undo()
     assert snapshot.version == collect(small_tree, b"k" * 32, 30).version

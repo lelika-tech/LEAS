@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.0b1 (unreleased)
+
+- Prepare the first public beta from the internal 0.12.0 candidate.
+- Make the test suite independent of checkout line endings and platform-specific change-time reporting.
+
 ## 0.12.0 (unreleased)
 
 Results of earlier versions are stale (evaluators v11): check every project again. Earlier risk acceptances no longer apply either.

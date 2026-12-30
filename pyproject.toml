@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "leas"
-version = "0.12.0"
+version = "0.12.0b1"
 description = "Local software verification and release assurance"
 readme = "README.md"
 requires-python = ">=3.12"
