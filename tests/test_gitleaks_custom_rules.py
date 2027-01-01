@@ -104,6 +104,22 @@ def key_line(text: str) -> int:
     return 1 + text[: text.lower().index(KEY.lower())].count("\n")
 
 
+@pytest.mark.parametrize(("path", "rule", "lines", "expected"), [
+    ("security.test.ts", "generic-api-key", ["const value = 'fixture';", "expect(redact(value));"], "fixture"),
+    ("security.test.ts", "generic-api-key", ["const value = 'fixture';", "connect(value);"], "secret"),
+    ("app.config.ts", "gcp-api-key", ["const firebaseApiKey = 'client';"], "firebase"),
+    ("payments.ts", "generic-api-key", ["        PBKDF2_KEYLEN,"], "not-secret"),
+    ("payments.ts", "generic-api-key", ["const SESSION_SALT = 'public';"], "not-secret"),
+])
+def test_classify_secret_context_without_retaining_the_match(path, rule, lines, expected):
+    assert gitleaks_adapter._classification(path, lines, 1, 1, rule) == expected
+
+
+def test_firebase_literal_on_separate_line_is_informational():
+    lines = ["const defaultFirebaseAndroidApiKey =", "  // client identifier", "  'example';"]
+    assert gitleaks_adapter._classification("app.config.js", lines, 3, 3, "gcp-api-key") == "firebase"
+
+
 # Passwords that are references or obvious placeholders: no connection string may be reported.
 PLACEHOLDERS = {
     "dollar-brace": "${DB_PASSWORD}",

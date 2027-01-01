@@ -4,7 +4,7 @@ docs architecture.md getting-started.md operations.md reference.md scanners.md s
 requirements install.txt qualification.txt runtime.txt
 src/leas __init__.py authority.py cli.py dashboard.py discovery.py engine.py environments.py gitindex.py guide.py mcp.py models.py provision.py quickstart.py report.py service.py store.py websetup.py
 src/leas/policy baseline.yaml
-src/leas/scanners __init__.py base.py execute.py gitleaks.py k6.py osv.py playwright.py registry.py runner.py semgrep.py staging.py syft.py trivy.py zap.py
+src/leas/scanners __init__.py base.py execute.py gitleaks.py k6.py osv.py playwright.py registry.py runner.py semantic_detectors.py semantic_js.py semantic_redirect.py semantic_regex.py semantic_rules.py semantic_rules_auth.py semantic_rules_config.py semantic_rules_data.py semantic_rules_text.py semantic_rules_web.py semgrep.py staging.py syft.py trivy.py zap.py
 src/leas/scanners/assets/gitleaks leas-gitleaks.toml
 src/leas/scanners/assets/k6 leas-load.js
 src/leas/scanners/assets/osv leas-osv-scanner.toml
@@ -12,7 +12,185 @@ src/leas/scanners/assets/playwright leas-browser.mjs
 src/leas/scanners/assets/semgrep leas-semgrep.yaml requirements-win-x64.txt
 src/leas/scanners/assets/syft leas-syft.yaml
 src/leas/templates report.css report.html
-tests builtin_policy.py scanner_support.py test_guide.py test_provision.py test_discovery_workspaces.py test_gitleaks_custom_rules.py test_gitleaks_stripe.py test_mcp.py test_publication.py test_quickstart.py test_report_coverage.py test_scanner_engine.py test_scanner_k6.py test_scanner_osv.py test_scanner_playwright.py test_scanner_semgrep.py test_scanner_syft.py test_scanner_trivy.py test_scanner_zap.py test_scanners_core.py test_semgrep_blocked_summary.py test_semgrep_rule_accuracy.py test_semgrep_rule_precision.py test_workflow.py test_gitindex.py test_websetup.py test_install.py
+tests builtin_policy.py scanner_support.py test_discovery_workspaces.py test_gitindex.py test_gitleaks_custom_rules.py test_gitleaks_stripe.py test_guide.py test_install.py test_mcp.py test_provision.py test_publication.py test_quickstart.py test_report_coverage.py test_scanner_engine.py test_scanner_k6.py test_scanner_osv.py test_scanner_playwright.py test_scanner_semgrep.py test_scanner_syft.py test_scanner_trivy.py test_scanner_zap.py test_scanners_core.py test_semantic_classes.py test_semantic_detectors.py test_semantic_redirect.py test_semantic_regex.py test_semgrep_blocked_summary.py test_semgrep_rule_accuracy.py test_semgrep_rule_precision.py test_websetup.py test_workflow.py
+tests/fixtures/account-enumeration-and-compare/safe internal_token.py login-express.js webhook-signature.ts
+tests/fixtures/account-enumeration-and-compare/safe/api-key-helper/app/api/ingest route.ts
+tests/fixtures/account-enumeration-and-compare/safe/api-key-helper/lib auth.ts
+tests/fixtures/account-enumeration-and-compare/safe/component-state-compare/components PricingTable.tsx
+tests/fixtures/account-enumeration-and-compare/safe/duplicate-review-409/pages/api reviews.ts
+tests/fixtures/account-enumeration-and-compare/safe/forgot-password/pages/api forgot-password.ts
+tests/fixtures/account-enumeration-and-compare/safe/key-matches-timing-safe/lib credentials.ts
+tests/fixtures/account-enumeration-and-compare/safe/me-route-404/app/api/me route.ts
+tests/fixtures/account-enumeration-and-compare/safe/operator-script-message/scripts promote-admin.ts
+tests/fixtures/account-enumeration-and-compare/safe/register-route/app/api/register route.ts
+tests/fixtures/account-enumeration-and-compare/safe/user-by-id-helper/lib users.ts
+tests/fixtures/account-enumeration-and-compare/safe/verify-script-compare/scripts verify-signature.mjs
+tests/fixtures/account-enumeration-and-compare/vulnerable internal-token-middleware.js login-express.js tokens-equal-helper.js webhook-signature.ts
+tests/fixtures/account-enumeration-and-compare/vulnerable/api-key-helper/app/api/ingest route.ts
+tests/fixtures/account-enumeration-and-compare/vulnerable/api-key-helper/lib auth.ts
+tests/fixtures/account-enumeration-and-compare/vulnerable/forgot-password/pages/api forgot-password.ts
+tests/fixtures/account-enumeration-and-compare/vulnerable/key-matches-params/lib credentials.ts
+tests/fixtures/account-enumeration-and-compare/vulnerable/register-route/app/api/register route.ts
+tests/fixtures/backup-script-exposure/safe/backup/scripts backup.sh
+tests/fixtures/backup-script-exposure/safe/crypt-remote-guard/scripts ship-archive.sh
+tests/fixtures/backup-script-exposure/safe/encrypted-rclone-upload/scripts offsite.sh
+tests/fixtures/backup-script-exposure/safe/mongo-backup/scripts mongo-backup.sh
+tests/fixtures/backup-script-exposure/safe/mysql-scp/scripts mysql-scp.sh
+tests/fixtures/backup-script-exposure/safe/non-backup-uploads/scripts install-units.sh
+tests/fixtures/backup-script-exposure/safe/offsite-rclone/scripts offsite-rclone.sh
+tests/fixtures/backup-script-exposure/safe/pg-backup/scripts pg-backup.sh
+tests/fixtures/backup-script-exposure/safe/pgpassword-composed-uri/scripts nightly-dump.sh
+tests/fixtures/backup-script-exposure/safe/stripped-uri-dump/scripts dump-db.sh
+tests/fixtures/backup-script-exposure/safe/upload-s3/scripts upload-s3.sh
+tests/fixtures/backup-script-exposure/vulnerable composed-password-uri.sh dump-pipe-rcat.sh
+tests/fixtures/backup-script-exposure/vulnerable/backup/scripts backup.sh
+tests/fixtures/backup-script-exposure/vulnerable/home-snapshot/scripts home-snapshot.sh
+tests/fixtures/backup-script-exposure/vulnerable/mongo-backup/scripts mongo-backup.sh
+tests/fixtures/backup-script-exposure/vulnerable/mysql-scp/scripts mysql-scp.sh
+tests/fixtures/backup-script-exposure/vulnerable/offsite-rclone/scripts offsite-rclone.sh
+tests/fixtures/backup-script-exposure/vulnerable/pg-backup/scripts pg-backup.sh
+tests/fixtures/backup-script-exposure/vulnerable/pgpassword-raw-uri/scripts nightly-dump.sh
+tests/fixtures/backup-script-exposure/vulnerable/rclone-archive-plain/scripts offsite.sh
+tests/fixtures/backup-script-exposure/vulnerable/upload-s3/scripts upload-s3.sh
+tests/fixtures/client-ip-spoofing/safe hop-count.mjs proxy-gated.ts rightmost-xff-with-cors.js socket-address.js trust-proxy-express.mjs
+tests/fixtures/client-ip-spoofing/safe/trusted-proxy/lib ip.ts rate-limit.ts
+tests/fixtures/client-ip-spoofing/safe/trusted-proxy/pages/api login.ts
+tests/fixtures/client-ip-spoofing/vulnerable cf-connecting-audit.ts cors-middleware-leftmost-xff.ts express-rate-limit-xff.js forwarded-header.mjs true-client-ip-geo.ts x-real-ip-ban.js
+tests/fixtures/client-ip-spoofing/vulnerable/xff-helper/app/api/auth/login route.ts
+tests/fixtures/client-ip-spoofing/vulnerable/xff-helper/lib ip.ts rate-limit.ts
+tests/fixtures/cookie-security-state/safe jwt-stepup.ts pending-mfa-action.ts session-store-mfa.mjs signed-mfa-cookie.js templated-verif-sealed.ts webauthn-challenge.mjs
+tests/fixtures/cookie-security-state/safe/dynamic-name-otp-store/app/api/verify/phone route.ts
+tests/fixtures/cookie-security-state/safe/otp-server-side/app/api/otp/send route.ts
+tests/fixtures/cookie-security-state/safe/otp-server-side/app/api/otp/verify route.ts
+tests/fixtures/cookie-security-state/safe/otp-server-side/lib otp-store.ts
+tests/fixtures/cookie-security-state/vulnerable mfa-status-cookie.js pending-mfa-action.ts stepup-base64.ts templated-verif-cookie.ts webauthn-challenge.mjs
+tests/fixtures/cookie-security-state/vulnerable/dynamic-name-otp-state/app/api/verify/phone route.ts
+tests/fixtures/cookie-security-state/vulnerable/otp-cookie/app/api/otp/send route.ts
+tests/fixtures/cookie-security-state/vulnerable/otp-cookie/app/api/otp/verify route.ts
+tests/fixtures/cookie-security-state/vulnerable/otp-cookie/lib otp.ts
+tests/fixtures/crypto-failure-modes/safe decrypt-empty-on-failure.ts decrypt-rethrow.js decrypt-strict.ts gcm-taglen.mjs webhook-signer.ts
+tests/fixtures/crypto-failure-modes/safe/key-required/lib key.mjs
+tests/fixtures/crypto-failure-modes/safe/key-required/services vault.mjs
+tests/fixtures/crypto-failure-modes/safe/seed-script-fallback/scripts seed-admin.ts
+tests/fixtures/crypto-failure-modes/vulnerable decrypt-marker-input.js decrypt-marker.js decrypt-passthrough.ts gcm-no-taglen.mjs webhook-signer.ts
+tests/fixtures/crypto-failure-modes/vulnerable/fallback-key/lib key.mjs
+tests/fixtures/crypto-failure-modes/vulnerable/fallback-key/services vault.mjs
+tests/fixtures/csp-and-matcher/safe csp-record-style.js helmet-nonce.js path-regex.mjs regexp-ctor-anchored.ts report-nonce.ts ui-path-regex.tsx
+tests/fixtures/csp-and-matcher/safe/checkout-override middleware.ts
+tests/fixtures/csp-and-matcher/safe/checkout-override/lib csp.ts
+tests/fixtures/csp-and-matcher/safe/csp-map-nonce-alongside middleware.ts
+tests/fixtures/csp-and-matcher/safe/headers-config next.config.js
+tests/fixtures/csp-and-matcher/safe/matcher-anchored middleware.ts
+tests/fixtures/csp-and-matcher/safe/named-matcher-dotted middleware.js
+tests/fixtures/csp-and-matcher/safe/tooling-csp/scripts preview-server.mjs
+tests/fixtures/csp-and-matcher/vulnerable csp-record-push.js csp-spread-strip.mjs helmet-inline.js path-regex.mjs regexp-ctor-open-end.ts regexp-ctor-unanchored.js report-default-src.ts
+tests/fixtures/csp-and-matcher/vulnerable/checkout-override middleware.ts
+tests/fixtures/csp-and-matcher/vulnerable/checkout-override/lib csp.ts
+tests/fixtures/csp-and-matcher/vulnerable/csp-map-strip-nonce middleware.ts
+tests/fixtures/csp-and-matcher/vulnerable/headers-config next.config.js
+tests/fixtures/csp-and-matcher/vulnerable/matcher-unanchored middleware.ts
+tests/fixtures/csp-and-matcher/vulnerable/named-matcher-export middleware.js
+tests/fixtures/db-client-tls/safe drizzle-client.ts knexfile.js mongo.mjs mysql-pool.js
+tests/fixtures/db-client-tls/safe/cjs-ssl-helper-verified/db pool.js ssl.js
+tests/fixtures/db-client-tls/safe/db/lib db.ts
+tests/fixtures/db-client-tls/safe/esm-ssl-helper-dev-branch/lib db.ts tls.ts
+tests/fixtures/db-client-tls/safe/pool-factory config.ts db.ts
+tests/fixtures/db-client-tls/safe/tooling-script/scripts inspect-db.mjs
+tests/fixtures/db-client-tls/vulnerable cjs-mysql-no-tls.js knexfile.js mongo.mjs mysql-pool.js prisma-adapter.ts
+tests/fixtures/db-client-tls/vulnerable/cjs-ssl-helper/db pool.js ssl.js
+tests/fixtures/db-client-tls/vulnerable/db/lib db.ts
+tests/fixtures/db-client-tls/vulnerable/esm-ssl-helper-ternary/lib db.ts tls.ts
+tests/fixtures/db-client-tls/vulnerable/pool-factory config.ts db.ts
+tests/fixtures/display-name-control-chars/safe bidi-range-class.ts cms-field-validate.ts r1cfg-list-name-fields.ts r1cfg-refine-control.ts trim-length-function.mjs yup-control-char-test.js zod-allowlist.ts
+tests/fixtures/display-name-control-chars/safe/r1cfg-standalone-name-schema-project/schemas account.ts fields.ts
+tests/fixtures/display-name-control-chars/safe/server-action-project/app/settings actions.ts
+tests/fixtures/display-name-control-chars/safe/server-action-project/lib/validators name.ts
+tests/fixtures/display-name-control-chars/vulnerable cms-field-validate.ts non-whitespace-class.ts r1cfg-customer-name-field.js r1cfg-valibot-nickname.ts trim-length-function.mjs yup-angle-bracket-denylist.js zod-length-only.ts
+tests/fixtures/display-name-control-chars/vulnerable/r1cfg-standalone-name-schema-project/schemas account.ts fields.ts
+tests/fixtures/display-name-control-chars/vulnerable/server-action-project/app/settings actions.ts
+tests/fixtures/display-name-control-chars/vulnerable/server-action-project/lib/validators name.ts
+tests/fixtures/feature-flag-write-access/safe commonjs-access-helper.js express-bulk-import.js import-flag-create.ts migration-flag-and-role.ts r1cfg-inline-factory.js r2-aliased-factory.js
+tests/fixtures/feature-flag-write-access/safe/r1cfg-access-factory-project/access gates.ts
+tests/fixtures/feature-flag-write-access/safe/r1cfg-access-factory-project/collections Imports.ts
+tests/fixtures/feature-flag-write-access/safe/seed-flag-project/collections Categories.ts
+tests/fixtures/feature-flag-write-access/safe/seed-flag-project/lib flags.ts
+tests/fixtures/feature-flag-write-access/vulnerable commonjs-access-helper.js express-bulk-import.js import-flag-create.ts migration-flag-or-role.ts r1cfg-inline-factory.js r2-aliased-factory.js
+tests/fixtures/feature-flag-write-access/vulnerable/r1cfg-access-factory-project/access gates.ts
+tests/fixtures/feature-flag-write-access/vulnerable/r1cfg-access-factory-project/collections Imports.ts
+tests/fixtures/feature-flag-write-access/vulnerable/seed-flag-project/collections Categories.ts
+tests/fixtures/feature-flag-write-access/vulnerable/seed-flag-project/lib flags.ts
+tests/fixtures/graphql-limits/safe apollo-standalone.ts cms-config-complexity.ts express-graphql.js
+tests/fixtures/graphql-limits/safe/cms-config-disabled payload.config.ts
+tests/fixtures/graphql-limits/safe/cms-config-disabled/collections Posts.ts
+tests/fixtures/graphql-limits/safe/mercurius-plugin graphql.mjs server.mjs
+tests/fixtures/graphql-limits/safe/yoga-route/app/api/graphql route.ts
+tests/fixtures/graphql-limits/safe/yoga-route/lib graphql-armor.ts
+tests/fixtures/graphql-limits/vulnerable apollo-standalone.ts express-graphql.js
+tests/fixtures/graphql-limits/vulnerable/cms-config payload.config.ts
+tests/fixtures/graphql-limits/vulnerable/cms-config/collections Posts.ts Users.ts
+tests/fixtures/graphql-limits/vulnerable/mercurius-plugin graphql.mjs server.mjs
+tests/fixtures/graphql-limits/vulnerable/yoga-route/app/api/graphql route.ts
+tests/fixtures/html-email-injection/safe contact-route.ts invite-action.ts order-issue.mjs order-summary-mailer.ts r3-formatted-fragment.js
+tests/fixtures/html-email-injection/safe/abbrev-escaper/app/api/quote route.ts
+tests/fixtures/html-email-injection/safe/abbrev-escaper/lib html.ts
+tests/fixtures/html-email-injection/safe/escape-helper/lib escape.js mailer.js
+tests/fixtures/html-email-injection/safe/escape-helper/pages/api feedback.js
+tests/fixtures/html-email-injection/vulnerable contact-route.ts invite-action.ts order-issue.mjs r3-fragment-unescaped-note.js welcome-mailer.ts
+tests/fixtures/html-email-injection/vulnerable/non-escaping-helper/app/api/quote route.ts
+tests/fixtures/html-email-injection/vulnerable/non-escaping-helper/lib html.ts
+tests/fixtures/html-email-injection/vulnerable/strip-scripts/lib mailer.js sanitize.js
+tests/fixtures/html-email-injection/vulnerable/strip-scripts/pages/api feedback.js
+tests/fixtures/identity-linking/safe class-linker.ts firebase-link.js lookup-by-sub.mjs oidc-callback-verified.ts password-reset-notify.js
+tests/fixtures/identity-linking/safe/checkout-email-lookup/app/api/checkout route.ts
+tests/fixtures/identity-linking/safe/guarded-helper/app/api/auth/callback route.ts
+tests/fixtures/identity-linking/safe/guarded-helper/lib link-account.ts prisma.ts
+tests/fixtures/identity-linking/vulnerable firebase-link.js oidc-callback-no-check.ts session-cookie-no-revoke.ts warn-only.mjs weak-false-check.ts
+tests/fixtures/identity-linking/vulnerable/userinfo-helper-link/src/auth github.ts members.ts
+tests/fixtures/identity-linking/vulnerable/wrong-field/app/api/auth/callback route.ts
+tests/fixtures/identity-linking/vulnerable/wrong-field/lib link-account.ts prisma.ts
+tests/fixtures/insecure-config-switches/safe r1cfg-basic-env-timingsafe.js r1cfg-env-value-uses.ts r1cfg-isset-strict.mjs r1cfg-role-wrapped-debug.js required-secret.ts salt-and-params-fallback.ts strict-env-flag.js
+tests/fixtures/insecure-config-switches/safe/basic-auth-middleware middleware.ts
+tests/fixtures/insecure-config-switches/safe/debug-page/pages/debug index.tsx
+tests/fixtures/insecure-config-switches/safe/debug-route/app/api/debug route.ts
+tests/fixtures/insecure-config-switches/safe/flag-module-project/auth register.ts
+tests/fixtures/insecure-config-switches/safe/flag-module-project/config flags.ts
+tests/fixtures/insecure-config-switches/safe/ignore-build-errors next.config.js
+tests/fixtures/insecure-config-switches/safe/r1cfg-admin-seed-route/app/api/seed route.ts
+tests/fixtures/insecure-config-switches/safe/r1cfg-env-true-debug-route/app/api/debug route.ts
+tests/fixtures/insecure-config-switches/safe/r1cfg-strict-helper-debug-route/app/debug/state page.jsx
+tests/fixtures/insecure-config-switches/safe/r1cfg-strict-helper-debug-route/lib runtime.js
+tests/fixtures/insecure-config-switches/vulnerable demo-login-route.mjs fallback-secret.ts key-beside-salt-fallback.ts r1cfg-basic-buffer-includes.js r1cfg-basic-decoded-compare.ts r1cfg-isset-ternary.mjs truthy-env-flag.js
+tests/fixtures/insecure-config-switches/vulnerable/basic-auth-middleware middleware.ts
+tests/fixtures/insecure-config-switches/vulnerable/debug-page/pages/debug index.tsx
+tests/fixtures/insecure-config-switches/vulnerable/flag-module-project/auth register.ts
+tests/fixtures/insecure-config-switches/vulnerable/flag-module-project/config flags.ts
+tests/fixtures/insecure-config-switches/vulnerable/ignore-build-errors next.config.js
+tests/fixtures/insecure-config-switches/vulnerable/r1cfg-enabled-helper-debug-route/app/debug/state page.jsx
+tests/fixtures/insecure-config-switches/vulnerable/r1cfg-enabled-helper-debug-route/lib runtime.js
+tests/fixtures/insecure-config-switches/vulnerable/r1cfg-flag-helper-project/lib env.ts
+tests/fixtures/insecure-config-switches/vulnerable/r1cfg-flag-helper-project/server signature.ts
+tests/fixtures/insecure-random/safe analytics-session-id.js idempotency-key.ts nonce.ts otp-service.js request-correlation-id.mjs retry-with-jitter.ts sampled-session-cleanup.ts session-store.ts
+tests/fixtures/insecure-random/safe/confetti/components Confetti.tsx
+tests/fixtures/insecure-random/safe/csrf-route/app/api/csrf route.ts
+tests/fixtures/insecure-random/safe/invite-codes/api invites.ts
+tests/fixtures/insecure-random/safe/invite-codes/lib random.ts
+tests/fixtures/insecure-random/safe/ui-list-keys/components Toasts.tsx
+tests/fixtures/insecure-random/vulnerable nonce.ts otp-service.js session-store.ts temp-password.mjs
+tests/fixtures/insecure-random/vulnerable/csrf-route/app/api/csrf route.ts
+tests/fixtures/insecure-random/vulnerable/invite-codes/api invites.ts
+tests/fixtures/insecure-random/vulnerable/invite-codes/lib random.ts
+tests/fixtures/jwt-decode-without-verify/safe express-verify-middleware.js r1cfg-split-chain-verified.ts r1cfg-verify-branch-decode.mjs r2-catch-decode-scoped-id.ts verify-no-fallback.mjs verify-then-display-decode.tsx
+tests/fixtures/jwt-decode-without-verify/safe/jose-helper-project/app/api/account route.ts
+tests/fixtures/jwt-decode-without-verify/safe/jose-helper-project/lib token.ts
+tests/fixtures/jwt-decode-without-verify/safe/next-middleware-jwtverify middleware.ts
+tests/fixtures/jwt-decode-without-verify/safe/r1cfg-decode-display-helper-project/app/account badge.tsx
+tests/fixtures/jwt-decode-without-verify/safe/r1cfg-decode-display-helper-project/lib claims.ts
+tests/fixtures/jwt-decode-without-verify/vulnerable express-decode-middleware.js manual-base64-payload.ts r1cfg-conditional-verify-fallback.mjs r1cfg-split-chain-claims.ts r2-catch-decode-scoped-id.ts verify-then-decode-fallback.mjs
+tests/fixtures/jwt-decode-without-verify/vulnerable/jose-helper-project/app/api/account route.ts
+tests/fixtures/jwt-decode-without-verify/vulnerable/jose-helper-project/lib token.ts
+tests/fixtures/jwt-decode-without-verify/vulnerable/next-middleware-jwt-decode middleware.ts
+tests/fixtures/jwt-decode-without-verify/vulnerable/r1cfg-decode-helper-caller-project/app/admin layout.tsx
+tests/fixtures/jwt-decode-without-verify/vulnerable/r1cfg-decode-helper-caller-project/lib claims.ts
 tests/fixtures/k6 version.json
 tests/fixtures/k6/clean case.json summary.json
 tests/fixtures/k6/dead case.json summary.json
@@ -20,6 +198,41 @@ tests/fixtures/k6/limited case.json summary.json
 tests/fixtures/k6/mixed case.json summary.json
 tests/fixtures/k6/paced case.json summary.json
 tests/fixtures/k6/unrequested case.json summary.json
+tests/fixtures/migration-privilege-swallow/safe/1712000000000-restrictsessions/migrations 1712000000000-RestrictSessions.ts
+tests/fixtures/migration-privilege-swallow/safe/20240101-grants/migrations 20240101_grants.sql
+tests/fixtures/migration-privilege-swallow/safe/20240215-readonly-role/migrations 20240215_readonly_role.sql
+tests/fixtures/migration-privilege-swallow/safe/20240301-grants/migrations 20240301_grants.ts
+tests/fixtures/migration-privilege-swallow/safe/api-catch-grant-wording/src/services sharing.ts
+tests/fixtures/migration-privilege-swallow/safe/do-block-duplicate-object/drizzle migrate-roles.ts
+tests/fixtures/migration-privilege-swallow/safe/do-block-reraise/migrations 0012_audit_owner.js
+tests/fixtures/migration-privilege-swallow/safe/held-sql-rethrow/migrations 20240612-api-writer.mjs
+tests/fixtures/migration-privilege-swallow/safe/helper-runner/lib run-statements.ts
+tests/fixtures/migration-privilege-swallow/safe/helper-runner/migrations 20240410_tenant_roles.ts
+tests/fixtures/migration-privilege-swallow/safe/setup-db/scripts setup-db.js
+tests/fixtures/migration-privilege-swallow/vulnerable/1712000000000-restrictsessions/migrations 1712000000000-RestrictSessions.ts
+tests/fixtures/migration-privilege-swallow/vulnerable/20240101-grants/migrations 20240101_grants.sql
+tests/fixtures/migration-privilege-swallow/vulnerable/20240215-readonly-role/migrations 20240215_readonly_role.sql
+tests/fixtures/migration-privilege-swallow/vulnerable/20240301-grants/migrations 20240301_grants.ts
+tests/fixtures/migration-privilege-swallow/vulnerable/do-block-raw-cjs/db/migrations 0007-shipments-owner.js
+tests/fixtures/migration-privilege-swallow/vulnerable/do-block-template/migrations 20240520_reporting_access.ts
+tests/fixtures/migration-privilege-swallow/vulnerable/held-sql-catch/migrations 20240612-api-writer.mjs
+tests/fixtures/migration-privilege-swallow/vulnerable/helper-runner/lib run-statements.ts
+tests/fixtures/migration-privilege-swallow/vulnerable/helper-runner/migrations 20240410_tenant_roles.ts
+tests/fixtures/migration-privilege-swallow/vulnerable/setup-db/scripts setup-db.js
+tests/fixtures/one-time-token/safe csrf-and-push-tokens.mjs invite-accept.mjs magic-link-fresh-helper.ts reset-atomic.ts reset-presence-logging.ts token-issued-log.js token-metadata-log.ts verify-email.ts
+tests/fixtures/one-time-token/safe/magic-link/lib db.js session.js tokens.js
+tests/fixtures/one-time-token/safe/magic-link/pages/api/auth magic.js
+tests/fixtures/one-time-token/safe/r3-non-store-lookups/lib remote-keys.js
+tests/fixtures/one-time-token/safe/r3-non-store-lookups/public/js inline-loader.js
+tests/fixtures/one-time-token/safe/r3-non-store-lookups/routes profile.js
+tests/fixtures/one-time-token/safe/script-token-debug/scripts issue-service-token.ts
+tests/fixtures/one-time-token/vulnerable invite-accept.mjs invite-logged-action.ts magic-link-expiry-elsewhere.ts reset-prefix-logged.ts reset-race.ts token-logged.js verify-email-no-expiry.ts
+tests/fixtures/one-time-token/vulnerable/magic-link/lib db.js session.js tokens.js
+tests/fixtures/one-time-token/vulnerable/magic-link/pages/api/auth magic.js
+tests/fixtures/one-time-token/vulnerable/r3-kv-login-code/lib redis.js
+tests/fixtures/one-time-token/vulnerable/r3-kv-login-code/routes login-code.js
+tests/fixtures/open-redirect/safe exact-allowlist.ts fixed-origin.ts fixed-pathname.ts guarded-caller.ts guarded-concatenation.ts guarded-helper.ts guarded-template.ts literal-helper.ts post-normalization.js unrelated-helper.ts
+tests/fixtures/open-redirect/vulnerable before-normalization.ts checked-one-prefix.js decoded.ts helper-concatenation.ts helper-path-alias.ts helper-template.ts location-header.js server-provided.ts
 tests/fixtures/osv version.txt
 tests/fixtures/osv/clean context.json osv.json stderr.txt stdout.txt
 tests/fixtures/osv/empty-lockfile context.json stderr.txt stdout.txt
@@ -28,13 +241,104 @@ tests/fixtures/osv/missing-db context.json osv.json stderr.txt stdout.txt
 tests/fixtures/osv/partly-unreadable context.json osv.json stderr.txt stdout.txt
 tests/fixtures/osv/vulnerable context.json osv.json stderr.txt stdout.txt
 tests/fixtures/osv/workspace context.json osv.json stderr.txt stdout.txt
+tests/fixtures/override-access-with-user/safe api_key_dependency.py r3-log-in-catch.ts r3-owner-compare.ts r3-scoped-where.ts webhook_views.py
+tests/fixtures/override-access-with-user/safe/comments/collections Comments.ts
+tests/fixtures/override-access-with-user/safe/helper-query/app/api/projects route.ts
+tests/fixtures/override-access-with-user/safe/helper-query/lib projects.ts
+tests/fixtures/override-access-with-user/safe/orders-route/app/api/orders route.ts
+tests/fixtures/override-access-with-user/safe/seed-categories/scripts seed-categories.ts
+tests/fixtures/override-access-with-user/vulnerable api_key_dependency.py express-documents.ts r3-exists-check-only.ts r3-update-by-body-id.ts webhook_views.py
+tests/fixtures/override-access-with-user/vulnerable/comments/collections Comments.ts
+tests/fixtures/override-access-with-user/vulnerable/helper-query/app/api/projects route.ts
+tests/fixtures/override-access-with-user/vulnerable/helper-query/lib projects.ts
+tests/fixtures/override-access-with-user/vulnerable/orders-route/app/api/orders route.ts
 tests/fixtures/playwright axe-server-error.json axe-site.json browser-unavailable.json playwright-closed-port.json playwright-site.json version-stdout.txt
 tests/fixtures/playwright/site accessible.html inaccessible.html script-error.html third-party.html
+tests/fixtures/privileged-route-authn-only/safe audit-collection.ts internal-metrics-router.js
+tests/fixtures/privileged-route-authn-only/safe/admin-client-utility/lib/admin stats-client.js
+tests/fixtures/privileged-route-authn-only/safe/admin-server-action/app/admin/users actions.ts
+tests/fixtures/privileged-route-authn-only/safe/admin-server-action/lib require-admin.ts
+tests/fixtures/privileged-route-authn-only/safe/audit-route/app/api/admin/audit route.ts
+tests/fixtures/privileged-route-authn-only/safe/events-helper-role/app/api/events route.ts
+tests/fixtures/privileged-route-authn-only/safe/events-helper-role/lib session.ts
+tests/fixtures/privileged-route-authn-only/safe/ops-logs-pages/pages/api/ops logs.ts
+tests/fixtures/privileged-route-authn-only/safe/r2-unauthorised-error-project/app/api/internal/settings route.ts
+tests/fixtures/privileged-route-authn-only/safe/r2-unauthorised-error-project/lib viewer.ts
+tests/fixtures/privileged-route-authn-only/safe/r3-wrapped-role-options/app/api/admin/members route.ts
+tests/fixtures/privileged-route-authn-only/safe/r3-wrapped-role-options/lib/api secure-wrapper.ts
+tests/fixtures/privileged-route-authn-only/safe/secure-route-options/app/api/admin/audit route.ts
+tests/fixtures/privileged-route-authn-only/safe/secure-route-options/lib secure-route.ts
+tests/fixtures/privileged-route-authn-only/vulnerable audit-collection.ts internal-metrics-router.js
+tests/fixtures/privileged-route-authn-only/vulnerable/admin-server-action/app/admin/users actions.ts
+tests/fixtures/privileged-route-authn-only/vulnerable/audit-route/app/api/admin/audit route.ts
+tests/fixtures/privileged-route-authn-only/vulnerable/events-helper-session/app/api/events route.ts
+tests/fixtures/privileged-route-authn-only/vulnerable/events-helper-session/lib session.ts
+tests/fixtures/privileged-route-authn-only/vulnerable/helper-guard-project/app/api/system/config route.ts
+tests/fixtures/privileged-route-authn-only/vulnerable/helper-guard-project/lib guard.ts
+tests/fixtures/privileged-route-authn-only/vulnerable/ops-logs-pages/pages/api/ops logs.ts
+tests/fixtures/privileged-route-authn-only/vulnerable/r2-unauthorised-error-project/app/api/internal/settings route.ts
+tests/fixtures/privileged-route-authn-only/vulnerable/r2-unauthorised-error-project/lib viewer.ts
+tests/fixtures/privileged-route-authn-only/vulnerable/r3-wrapped-auth-flag-only/app/api/admin/members route.ts
+tests/fixtures/privileged-route-authn-only/vulnerable/r3-wrapped-auth-flag-only/lib/api secure-wrapper.ts
+tests/fixtures/privileged-route-authn-only/vulnerable/r3-wrapped-empty-roles/app/api/admin/members route.ts
+tests/fixtures/prototype-pollution-merge/safe config-store.ts extend-null-proto.cjs flatten-errors.js nested-query.mjs serializer-new-object.ts set-by-path.js
+tests/fixtures/prototype-pollution-merge/safe/settings-merge/app/api/settings route.ts
+tests/fixtures/prototype-pollution-merge/safe/settings-merge/utils deepMerge.ts
+tests/fixtures/prototype-pollution-merge/vulnerable config-store.ts extend.cjs nested-query.mjs set-by-path.js
+tests/fixtures/prototype-pollution-merge/vulnerable/settings-merge/app/api/settings route.ts
+tests/fixtures/prototype-pollution-merge/vulnerable/settings-merge/utils deepMerge.ts
+tests/fixtures/public-cache-authenticated/safe app-route-profile.ts express-public-catalog.js pages-tenant-dashboard.ts r1cfg-cache-policy-config.ts r1cfg-public-author-errors.ts
+tests/fixtures/public-cache-authenticated/safe/cache-helper-project/lib cache.ts
+tests/fixtures/public-cache-authenticated/safe/cache-helper-project/pages/api notifications.ts
+tests/fixtures/public-cache-authenticated/safe/next-config-headers next.config.mjs
+tests/fixtures/public-cache-authenticated/safe/next-config-headers/app/api/account/billing route.ts
+tests/fixtures/public-cache-authenticated/safe/r1cfg-branching-cache-helper/app/api/feed route.ts
+tests/fixtures/public-cache-authenticated/safe/r1cfg-branching-cache-helper/lib cache-header.ts
+tests/fixtures/public-cache-authenticated/safe/r1cfg-edge-cache-helper-project/app/api/catalog route.ts
+tests/fixtures/public-cache-authenticated/safe/r1cfg-edge-cache-helper-project/lib http-cache.ts
+tests/fixtures/public-cache-authenticated/safe/r1cfg-static-header-rules next.config.js
+tests/fixtures/public-cache-authenticated/vulnerable app-route-profile.ts express-my-orders.js pages-tenant-dashboard.ts
+tests/fixtures/public-cache-authenticated/vulnerable/cache-helper-project/lib cache.ts
+tests/fixtures/public-cache-authenticated/vulnerable/cache-helper-project/pages/api notifications.ts
+tests/fixtures/public-cache-authenticated/vulnerable/next-config-headers next.config.mjs
+tests/fixtures/public-cache-authenticated/vulnerable/next-config-headers/app/api/account/billing route.ts
+tests/fixtures/public-cache-authenticated/vulnerable/r1cfg-edge-cache-helper-project/app/api/me/preferences route.ts
+tests/fixtures/public-cache-authenticated/vulnerable/r1cfg-edge-cache-helper-project/lib http-cache.ts
+tests/fixtures/rate-limit-bypass/safe limit-echoed-only.ts list-limit.ts opaque-cookie-device-id.ts page-size-action.ts per-page.mjs redis-login-limit.ts server-action-store-attempts.ts
+tests/fixtures/rate-limit-bypass/safe/examples-folder/examples/pagination/app/api/posts route.ts
+tests/fixtures/rate-limit-bypass/safe/express-service-caps/src/routes orders.js
+tests/fixtures/rate-limit-bypass/safe/express-service-caps/src/services orders.js
+tests/fixtures/rate-limit-bypass/safe/failure-hook-counter/src/collections Customers.ts
+tests/fixtures/rate-limit-bypass/safe/failure-hook-counter/src/lib lockout.ts
+tests/fixtures/rate-limit-bypass/safe/login-limiter/app/api/auth/login route.ts
+tests/fixtures/rate-limit-bypass/safe/login-limiter/lib limiter.ts redis.ts
+tests/fixtures/rate-limit-bypass/safe/payload-native-lockout/src/collections Members.ts
+tests/fixtures/rate-limit-bypass/safe/service-limit-param-clamped/app/api/items route.ts
+tests/fixtures/rate-limit-bypass/safe/service-limit-param-clamped/lib items.ts
+tests/fixtures/rate-limit-bypass/safe/strapi-api/config api.js
+tests/fixtures/rate-limit-bypass/vulnerable body-attempt.js cookie-counter.ts cookie-store-alias-action.ts list-limit.ts login-service.ts opaque-cookie-window.ts per-page.mjs
+tests/fixtures/rate-limit-bypass/vulnerable/express-service-limit/src/routes orders.js
+tests/fixtures/rate-limit-bypass/vulnerable/express-service-limit/src/services orders.js
+tests/fixtures/rate-limit-bypass/vulnerable/login-limiter/app/api/auth/login route.ts
+tests/fixtures/rate-limit-bypass/vulnerable/login-limiter/lib limiter.ts redis.ts
+tests/fixtures/rate-limit-bypass/vulnerable/service-limit-param/app/api/items route.ts
+tests/fixtures/rate-limit-bypass/vulnerable/service-limit-param/lib items.ts
+tests/fixtures/rate-limit-bypass/vulnerable/strapi-api/config api.js
+tests/fixtures/rate-limit-bypass/vulnerable/success-hook-counter/src/collections Customers.ts
+tests/fixtures/rate-limit-bypass/vulnerable/success-hook-counter/src/lib lockout.ts
+tests/fixtures/redos/safe bounded-optional.ts bounded.js disjoint-optional.ts disjoint.js fixed-input.js linear.js mandatory-separator.ts one-whitespace-run.js
+tests/fixtures/redos/vulnerable adjacent.js email-argument.ts nested.js optional-class.ts optional-digits.ts optional-group.ts overlapping-classes.ts same-alternative.js whitespace.js
+tests/fixtures/role-hierarchy/safe array-index-compare.ts inheritance-map.ts numeric-rank-compare.js parent-chain-middleware.mjs role-map-constructor.js role-records.ts wildcard-parent.mjs
+tests/fixtures/role-hierarchy/safe/ranked-helper-project/app/api/admin/members route.ts
+tests/fixtures/role-hierarchy/safe/ranked-helper-project/lib authorize.ts roles.ts
+tests/fixtures/role-hierarchy/vulnerable array-index-compare.ts inheritance-map.ts numeric-rank-compare.js parent-chain-middleware.mjs role-map-constructor.js role-records.ts wildcard-parent.mjs
+tests/fixtures/role-hierarchy/vulnerable/ranked-helper-project/app/api/admin/members route.ts
+tests/fixtures/role-hierarchy/vulnerable/ranked-helper-project/lib authorize.ts roles.ts
 tests/fixtures/semgrep/broken/src unfinished.ts valid.js
 tests/fixtures/semgrep/captured broken.context.json broken.json clean.context.json clean.json version.stdout vulnerable.context.json vulnerable.json
-tests/fixtures/semgrep/clean/app/api/items route.ts
-tests/fixtures/semgrep/clean/app page.tsx
 tests/fixtures/semgrep/clean next.config.mts
+tests/fixtures/semgrep/clean/app page.tsx
+tests/fixtures/semgrep/clean/app/api/items route.ts
 tests/fixtures/semgrep/clean/src/db users.ts
 tests/fixtures/semgrep/clean/src/lib util.ts
 tests/fixtures/semgrep/clean/src/server app.js
@@ -50,6 +354,33 @@ tests/fixtures/semgrep/vulnerable/src/legacy old.js
 tests/fixtures/semgrep/vulnerable/src/lib deploy.ts eval.js random.js shell.js
 tests/fixtures/semgrep/vulnerable/src/net tls.cjs
 tests/fixtures/semgrep/vulnerable/src/server cors.js login.js
+tests/fixtures/session-lifecycle/safe change-password-action.ts cors-dev-only.js csrf-origins.ts refresh-capped.js reset-revokes.ts
+tests/fixtures/session-lifecycle/safe/csrf-rotation/app/api/csrf/refresh route.ts
+tests/fixtures/session-lifecycle/safe/csrf-rotation/lib csrf.ts
+tests/fixtures/session-lifecycle/safe/logout-revokes/app/api/auth/logout route.ts
+tests/fixtures/session-lifecycle/safe/logout-revokes/lib session-cookie.ts sessions.ts
+tests/fixtures/session-lifecycle/vulnerable change-password-action.ts cors-localhost.js csrf-guarded-password-change.ts csrf-origins.ts refresh-no-cap.js reset-no-revoke.ts
+tests/fixtures/session-lifecycle/vulnerable/logout-cookie-only/app/api/auth/logout route.ts
+tests/fixtures/session-lifecycle/vulnerable/logout-cookie-only/lib session-cookie.ts
+tests/fixtures/svg-without-sandbox/safe avatar-route.js download-svg.ts next.config.mjs
+tests/fixtures/svg-without-sandbox/safe/badge-route/app/badge route.ts
+tests/fixtures/svg-without-sandbox/safe/id-route/app/api/files/[id] route.ts
+tests/fixtures/svg-without-sandbox/safe/image-filter-external-api/lib vision.ts
+tests/fixtures/svg-without-sandbox/safe/imported-raster-preset/collections Media.ts
+tests/fixtures/svg-without-sandbox/safe/imported-raster-preset/lib upload-presets.ts
+tests/fixtures/svg-without-sandbox/safe/imported-wildcard-csp/collections Uploads.ts
+tests/fixtures/svg-without-sandbox/safe/imported-wildcard-csp/lib upload-presets.ts
+tests/fixtures/svg-without-sandbox/safe/inline-data-uri-icon/components EmptyState.tsx
+tests/fixtures/svg-without-sandbox/safe/mime-schema-only/lib schemas.ts
+tests/fixtures/svg-without-sandbox/safe/outbound-svg-fetch/lib publish.ts
+tests/fixtures/svg-without-sandbox/safe/uploads-app server.ts upload.ts
+tests/fixtures/svg-without-sandbox/vulnerable avatar-route.js next.config.mjs
+tests/fixtures/svg-without-sandbox/vulnerable/badge-route/app/badge route.ts
+tests/fixtures/svg-without-sandbox/vulnerable/id-route/app/api/files/[id] route.ts
+tests/fixtures/svg-without-sandbox/vulnerable/imported-mime-preset/collections Media.ts
+tests/fixtures/svg-without-sandbox/vulnerable/imported-mime-preset/lib upload-presets.ts
+tests/fixtures/svg-without-sandbox/vulnerable/local-const-mime/collections Assets.js
+tests/fixtures/svg-without-sandbox/vulnerable/uploads-app server.ts upload.ts
 tests/fixtures/syft version.json
 tests/fixtures/syft/broken-lockfile context.json sbom.cdx.json stderr.txt stdout.txt
 tests/fixtures/syft/dependency-free-lockfiles context.json sbom.cdx.json stderr.txt stdout.txt
@@ -58,6 +389,12 @@ tests/fixtures/syft/formats context.json sbom.cdx.json stderr.txt stdout.txt
 tests/fixtures/syft/lockfile context.json sbom.cdx.json stderr.txt stdout.txt
 tests/fixtures/syft/no-dependencies context.json sbom.cdx.json stderr.txt stdout.txt
 tests/fixtures/syft/unknown-version context.json sbom.cdx.json stderr.txt stdout.txt
+tests/fixtures/tenant-filter-fail-open/safe claims-conditional-spread.ts cms-read-access.ts fallback-tenant-value.mjs knex-builder.mjs mongoose-ternary.js prisma-conditional-where.ts reject-missing-tenant.js
+tests/fixtures/tenant-filter-fail-open/safe/vendor-scope-helper/app/api/vendor/payouts route.ts
+tests/fixtures/tenant-filter-fail-open/safe/vendor-scope-helper/lib scope.ts
+tests/fixtures/tenant-filter-fail-open/vulnerable cms-read-access.ts knex-builder.mjs mongoose-ternary.js prisma-conditional-where.ts spread-optional-filter.ts
+tests/fixtures/tenant-filter-fail-open/vulnerable/vendor-scope-helper/app/api/vendor/payouts route.ts
+tests/fixtures/tenant-filter-fail-open/vulnerable/vendor-scope-helper/lib scope.ts
 tests/fixtures/trivy version.json
 tests/fixtures/trivy/broken-dockerfile context.json stderr.txt stdout.txt trivy.json
 tests/fixtures/trivy/broken-terraform context.json stderr.txt stdout.txt trivy.json
@@ -72,4 +409,4 @@ tests/fixtures/zap/baseline-false-positive case.json stdout.txt zap-report.json 
 tests/fixtures/zap/baseline-hardened case.json stdout.txt zap-report.json zap-sitestree.yaml
 tests/fixtures/zap/baseline-insecure case.json stdout.txt zap-report.json zap-sitestree.yaml
 tests/fixtures/zap/baseline-unreachable case.json stdout.txt zap-report.json zap-sitestree.yaml
-tools check_public.py public-files.txt gitleaks-leas-rules.toml qualify.py vendor_gitleaks_rules.py
+tools check_public.py gitleaks-leas-rules.toml public-files.txt qualify.py vendor_gitleaks_rules.py

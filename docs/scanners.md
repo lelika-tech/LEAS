@@ -1,6 +1,6 @@
 # Scanner integrations
 
-LEAS is not a scanner. It drives nine integrations built on eight external tools, and it turns their output into evidence that the release gate can evaluate. LEAS uploads nothing, and it downloads tools only through `leas setup --install` after you type `yes`. Apart from that and its loopback dashboard, the only network activity of the LEAS process itself is the host-name lookup when you register a test environment; the scanners you register make their own connections.
+LEAS drives nine integrations built on eight external tools and supplements Semgrep with bounded semantic code checks, turning results into evidence that the release gate can evaluate. LEAS uploads nothing, and it downloads tools only through `leas setup --install` after you type `yes`. Apart from that and its loopback dashboard, the only network activity of the LEAS process itself is the host-name lookup when you register a test environment; the scanners you register make their own connections.
 
 This page explains how to obtain and register each tool, which data it needs, what the `blocked` results mean and what each integration cannot do. For the runbook around it (separation of duties, Linux layouts, upgrades) see [operations.md](operations.md#provision-and-register-scanners); for the contracts see [architecture.md](architecture.md#scanner-integrations-implemented).
 
@@ -135,7 +135,7 @@ All dynamic methods need a matching source binding (`--build-root DIR` at regist
 
 | Integration | Verifies | Requirement | Blocks the gate | Class | Tool versions LEAS accepts | Licence |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Semgrep](#semgrep) | Insecure code patterns in JavaScript and TypeScript (20 packaged LEAS rules) | LEAS-SAST-001 | Yes, on a high or critical finding | local | 1.185 up to, not including, 2 | LGPL-2.1 (Semgrep CE) |
+| [Semgrep](#semgrep) | Insecure code patterns in JavaScript and TypeScript, supplemented by bounded semantic and selected shell, SQL and Python checks | LEAS-SAST-001 | Yes, on a high or critical finding | local | 1.185 up to, not including, 2 | LGPL-2.1 (Semgrep CE) |
 | [OWASP ZAP](#owasp-zap) | Passive web security checks (baseline) | LEAS-DAST-001 | Yes, on a medium or higher alert | passive | 2.17 up to, not including, 3 | Apache-2.0 (add-ons separately licensed) |
 | | Active attack scan | LEAS-DAST-002 | No; the result is recorded and shown. It fails on a high or critical alert | active | as above | as above |
 | [Gitleaks](#gitleaks) | Secrets in the files of the snapshot | LEAS-SEC-001 | Yes, on any finding | local | 8.28 up to, not including, 9 | MIT |
@@ -146,7 +146,7 @@ All dynamic methods need a matching source binding (`--build-root DIR` at regist
 | [k6](#k6) | Response time and error rate under load | LEAS-PERF-001 | No; the result is recorded and shown. It fails on a threshold breach | active | 2.0 up to, not including, 3 | AGPL-3.0 (run as a separate process only) |
 | [axe-core](#axe-core) | Automatically testable accessibility rules | LEAS-A11Y-001 | Yes, on a medium or higher violation | passive | axe-core 4.8 up to, not including, 5 | MPL-2.0 |
 
-Licences are those listed in [standards.md](standards.md#scanner-licences). They are each tool's own licence, not the LEAS licence: LEAS itself is under the [LEAS Community License](../LICENSE.md). LEAS bundles no scanner and ships only its own configuration: the Gitleaks rules, the Semgrep rules, the OSV-Scanner and Syft configuration, the k6 script and the browser script.
+Licences are those listed in [standards.md](standards.md#scanner-licences). They are each tool's own licence, not the LEAS licence: LEAS itself is under the [LEAS Community License](../LICENSE.md). The external scanners are installed separately; LEAS ships scanner configuration and its own semantic checks. The installer also installs the MIT-licensed Tree-sitter Python and TypeScript parser libraries.
 
 Where to obtain each tool: use the official release of the project, never an unreviewed mirror.
 
@@ -181,7 +181,7 @@ A scanner requirement is `passed` only when a complete scan by the registered to
 
 Only `failed` results are eligible for risk acceptance. An incomplete or failed scan is `blocked` and cannot be accepted, with one exception: a Semgrep scan that is incomplete only because of Semgrep's own limits (see below).
 
-Every integration stores normalized findings (rule, severity, title, location and, where available, package, advisories, CWE and remediation text). Matched content, secret values, request and response bodies and raw tool output are never stored. Finding titles and locations come from scanners and from your application, so treat them as untrusted text.
+Every integration stores normalized findings (rule, severity, title, location and, where available, package, advisories, CWE and remediation text). Matched secret values and request and response bodies are not stored as findings. Raw tool output is normally discarded, but OSV failure or incomplete-coverage stderr is retained as a private artifact and may contain sensitive data. Finding titles and locations come from scanners and from your application, so treat them as untrusted text.
 
 ## Semgrep
 

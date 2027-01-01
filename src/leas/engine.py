@@ -101,7 +101,7 @@ def parse_policy(raw: bytes) -> Policy:
         ) != len(set(item.retest_conditions)):
             raise LeasError("A requirement's retest conditions differ from what the engine enforces.")
     # Bump the evaluator revision when observations change meaning.
-    fingerprint = hashlib.sha256(b"LEAS evaluators v11\0" + raw).hexdigest()
+    fingerprint = hashlib.sha256(b"LEAS evaluators v13\0" + raw).hexdigest()
     return Policy(requirements, fingerprint)
 
 
@@ -428,6 +428,7 @@ def assess(
         scanner_coverage=ScannerCoverage(completed=tuple(completed), pending=tuple(pending)),
         excluded=snapshot.excluded,
         not_checked=unchecked_code(snapshot.sizes),
+        skipped_files=dict(sorted(snapshot.skipped_files.items())),
     )
 
 

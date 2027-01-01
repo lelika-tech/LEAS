@@ -11,7 +11,7 @@ import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import TypeVar
 
 from pydantic import ValidationError
@@ -24,13 +24,16 @@ from ..models import (
     Environment,
     Evidence,
     Finding,
+    FindingFlow,
     FindingLocation,
     FindingSeverity,
     FindingSummary,
     LeasError,
     Observation,
     PackageRef,
+    RedactedSpan,
     Requirement,
+    ToolId,
     ToolRegistration,
     ToolRun,
 )
@@ -63,6 +66,8 @@ _PACKAGE_VERSION = re.compile(r"^[0-9A-Za-z][0-9A-Za-z.+_:~-]{0,127}$")
 
 MAX_ARTIFACT_BYTES = 64 * 1024 * 1024
 _MEDIA_TYPE = re.compile(r"^[a-z]+/[a-z0-9.+-]{1,100}$")
+_OSV_STDERR_MEDIA_TYPE = "application/vnd.leas.osv-stderr"
+_OSV_STDERR_NOTICE = " Raw stderr was retained; it may contain sensitive data."
 
 
 @dataclass(frozen=True)
@@ -120,21 +125,6 @@ def clean_id(value: object, limit: int = 200) -> str | None:
     return text[:limit] or None
 
 
-def _path(raw: str | None, context: ScanContext) -> str | None:
-    if not raw:
-        return None
-    text = raw.replace("\\", "/")
-    source = context.source.as_posix().rstrip("/") + "/"
-    if text.lower().startswith(source.lower()):
-        text = text[len(source):]
-    text = text.removeprefix("./")
-    parts = PurePosixPath(text).parts
-    if not parts or any(part in ("", ".", "..", "/") for part in parts):
-        return None
-    candidate = "/".join(parts)
-    return candidate if candidate in context.files else None
-
-
 _ORIGIN = re.compile(r"[a-zA-Z][a-zA-Z0-9+.-]*://[^/]*(/.*)?", re.DOTALL)
 MAX_URL_PATH = 2048
 
@@ -185,7 +175,8 @@ def _fingerprint(key: bytes, requirement: Requirement, registration: ToolRegistr
                  unplaced: str | None) -> str:
     parts: list[object] = [
         requirement.id, registration.tool.value, rule_id,
-        None if location is None else location.model_dump(mode="json"),
+        # The detector already supplies the column as its discriminator.
+        None if location is None else location.model_dump(mode="json", exclude={"column"}),
         None if package is None else package.model_dump(mode="json"),
         sorted(advisories), item.discriminator,
     ]
@@ -207,11 +198,22 @@ def normalize(
         rule_id = clean_id(item.rule_id) or "unknown"
         title = clean_text(item.title) or "Untitled finding"
         line = item.line if isinstance(item.line, int) and 0 < item.line < 10**9 else None
-        path = _path(item.path, context)
+        path = context.snapshot_path(item.path)
         url_path = _url_path(item.url_path)
         location = None
+        column = item.column if path and line and type(item.column) is int and 0 < item.column < 10**9 else None
         if path or url_path:
-            location = FindingLocation(path=path, url_path=url_path, line=line if path else None)
+            location = FindingLocation(path=path, url_path=url_path, line=line if path else None, column=column)
+        span = None
+        if registration.tool == ToolId.GITLEAKS and item.end_line is not None:
+            if (
+                not path or line is None or column is None
+                or type(item.end_line) is not int or type(item.end_column) is not int
+                or not (line <= item.end_line < 10**9 and 0 < item.end_column < 10**9)
+                or (item.end_line == line and item.end_column < column)
+            ):
+                raise AdapterError("A secret finding has no valid redacted source span.")
+            span = RedactedSpan(end_line=item.end_line, end_column=item.end_column)
         package = None
         name = item.package if isinstance(item.package, str) else None
         if name and _PACKAGE.match(name):
@@ -222,6 +224,12 @@ def normalize(
                 version=version if isinstance(version, str) and _PACKAGE_VERSION.match(version) else None,
             )
         advisories = tuple(sorted({a for a in map(clean_id, item.advisories) if a}))[:50]
+        flow = None
+        if item.flow is not None:
+            try:
+                flow = FindingFlow(source=item.flow[0], sink=item.flow[1], origin=item.flow[2])
+            except (ValueError, IndexError, TypeError):
+                raise AdapterError("A finding has an invalid source, sink or input origin.") from None
         cwe = tuple(sorted({c for c in item.cwe if isinstance(c, int) and 0 < c < 100_000}))[:20]
         fingerprint = _fingerprint(
             key, requirement, registration, item, rule_id, location, package, advisories,
@@ -230,7 +238,7 @@ def normalize(
         finding = Finding(
             fingerprint=fingerprint, requirement_id=requirement.id, tool=registration.tool,
             rule_id=rule_id, severity=FindingSeverity(item.severity), title=title,
-            location=location, package=package, advisories=advisories, cwe=cwe,
+            location=location, redacted_span=span, flow=flow, package=package, advisories=advisories, cwe=cwe,
             remediation=clean_text(item.remediation),
         )
         previous = findings.get(fingerprint)
@@ -310,6 +318,7 @@ def scan(
         observation: Observation, detail: str | None, *, exit_code: int | None = None,
         result_sha256: str | None = None, summary: FindingSummary | None = None,
         artifact_sha256: str | None = None, artifact_media_type: str | None = None,
+        skipped_files: dict[str, str] | None = None,
     ) -> Evidence:
         return Evidence(
             requirement_id=requirement.id,
@@ -318,6 +327,7 @@ def scan(
             evaluator=method,
             collected_at=datetime.now(UTC),
             observation=observation,
+            skipped_files=skipped_files or {},
             tool=tool,
             tool_run=ToolRun(
                 tool=tool,
@@ -335,6 +345,27 @@ def scan(
             detail=detail,
         )
 
+    def retain_osv_stderr(path: Path) -> bytes:
+        try:
+            return runner.read_bounded(path, runner.MAX_STREAM_BYTES)
+        except AdapterError:
+            raise LeasError("OSV-Scanner's stderr could not be retained.") from None
+
+    def failure(
+        detail: str, stderr: Path | None = None, exit_code: int | None = None,
+    ) -> ScanOutcome:
+        artifact = (
+            retain_osv_stderr(stderr)
+            if tool == ToolId.OSV_SCANNER and stderr is not None else None
+        )
+        if artifact is not None:
+            detail += _OSV_STDERR_NOTICE
+        return ScanOutcome(evidence(
+            Observation.TOOL_FAILED, detail, exit_code=exit_code,
+            artifact_sha256=None if artifact is None else hashlib.sha256(artifact).hexdigest(),
+            artifact_media_type=None if artifact is None else _OSV_STDERR_MEDIA_TYPE,
+        ), None, artifact)
+
     try:
         tell("checking that the approved program is unchanged")
         registry.verify(registration)
@@ -345,6 +376,7 @@ def scan(
         ), None)
     instance = registry.adapter(tool)
     exit_code = None
+    outcome = None
     try:
         run.create()
         source = run.path / "src"
@@ -372,7 +404,6 @@ def scan(
         # All steps share the one scan timeout. When it runs out after a step has finished,
         # the finished steps are interpreted and the rest count as not analyzed.
         deadline = time.monotonic() + timeout
-        outcome = None
         spent = 0
         for number, invocation in enumerate(steps, 1):
             left = deadline - time.monotonic()
@@ -385,16 +416,15 @@ def scan(
                     invocation, timeout=left, work=work, executable=Path(registration.executable),
                     heartbeat=None if progress is None else still_running,
                 )
-            except runner.ToolTimeout:
+            except runner.ToolTimeout as error:
                 if outcome is None:
-                    raise
+                    raise error
                 break
             exit_code = step.exit_code
             if step.exit_code not in invocation.success_codes:
-                return ScanOutcome(evidence(
-                    Observation.TOOL_FAILED, "The tool exited with an unexpected status.",
-                    exit_code=exit_code,
-                ), None)
+                return failure(
+                    f"The tool exited with unexpected status {step.exit_code}.", step.stderr, exit_code,
+                )
             spent += step.duration_ms
             outcome = replace(step, duration_ms=spent, finished=number, steps=len(steps))
         if outcome is None:
@@ -416,12 +446,30 @@ def scan(
                         invocation, timeout=left, work=work, executable=Path(registration.executable),
                         heartbeat=None if progress is None else still_running,
                     )
-                except (runner.ToolTimeout, runner.ToolLaunchError):
+                except runner.ToolTimeout:
+                    tell("ERROR: scanner retry timed out; the original coverage gap remains.")
+                    break
+                except runner.ToolLaunchError as error:
+                    tell(f"ERROR: scanner retry could not be started: {error}.")
                     break
                 if step.exit_code not in invocation.success_codes:
+                    tell(f"ERROR: scanner retry exited with unexpected status {step.exit_code}.")
                     break
                 outcome = replace(outcome, duration_ms=outcome.duration_ms + step.duration_ms, retried=number)
         result = _guarded(instance.interpret, context, registration, outcome)
+        if tool == ToolId.SEMGREP:
+            try:
+                from . import semantic_detectors
+            except ModuleNotFoundError as error:
+                if error.name not in ("tree_sitter", "tree_sitter_typescript"):
+                    raise
+                return ScanOutcome(evidence(
+                    Observation.TOOL_FAILED,
+                    "Semantic analysis dependencies are missing; reinstall LEAS.",
+                    exit_code=exit_code,
+                ), None)
+
+            result = _guarded(semantic_detectors.supplement, context, result, deadline)
         if result.complete and outcome.finished < outcome.steps:
             raise AdapterError("An adapter reported a scan whose time ran out as complete.")
         artifact = result.artifact
@@ -433,6 +481,11 @@ def scan(
             raise AdapterError("The tool artifact is not acceptable.")
         if not result.complete:
             detail = clean_text(result.detail) or "The tool did not cover the required scope."
+            artifact_media_type = result.artifact_media_type
+            if tool == ToolId.OSV_SCANNER and artifact is None:
+                artifact = retain_osv_stderr(outcome.stderr)
+                artifact_media_type = _OSV_STDERR_MEDIA_TYPE
+                detail = (clean_text(detail, DETAIL_LIMIT - len(_OSV_STDERR_NOTICE)) or "") + _OSV_STDERR_NOTICE
             partial = (
                 _guarded(normalize, key, requirement, registration, context, result)
                 if result.findings else None
@@ -442,24 +495,31 @@ def scan(
                 Observation.INCOMPLETE, detail, exit_code=exit_code,
                 result_sha256=gap_digest(result.gap, [f.fingerprint for f in partial or ()]) if result.gap else None,
                 artifact_sha256=None if artifact is None else hashlib.sha256(artifact).hexdigest(),
-                artifact_media_type=None if artifact is None else result.artifact_media_type,
+                artifact_media_type=None if artifact is None else artifact_media_type,
+                skipped_files=dict(result.skipped_files),
             ), partial, artifact)
         findings = _guarded(normalize, key, requirement, registration, context, result)
         summary = summarize(findings, result.coverage)
-    except runner.ToolTimeout:
-        return ScanOutcome(evidence(
-            Observation.TOOL_FAILED,
+    except runner.ToolTimeout as error:
+        return failure(
             "The tool exceeded the scan timeout and was terminated. Allow more time with "
             "--scan-timeout SECONDS.",
-        ), None)
-    except runner.ToolLaunchError:
+            error.stderr, exit_code,
+        )
+    except runner.ToolLaunchError as error:
         return ScanOutcome(evidence(
-            Observation.TOOL_UNAVAILABLE, "The tool could not be started on this host."
+            Observation.TOOL_UNAVAILABLE, f"The tool could not be started: {error or 'unknown launch error'}."
         ), None)
+    except runner.ToolOutputError as error:
+        return failure(
+            "The tool exceeded the output limit; retained stderr may be truncated.",
+            error.stderr, exit_code,
+        )
     except (AdapterError, ValidationError, ValueError, UnicodeError, RecursionError):
-        return ScanOutcome(evidence(
-            Observation.TOOL_FAILED, "The tool output could not be interpreted.", exit_code=exit_code
-        ), None)
+        return failure(
+            "The tool output could not be interpreted.",
+            None if outcome is None else outcome.stderr, exit_code,
+        )
     except OSError:
         raise LeasError("Private tool storage could not be prepared.") from None
     finally:

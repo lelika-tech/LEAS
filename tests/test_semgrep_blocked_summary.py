@@ -162,6 +162,8 @@ def test_errors_without_partial_matches_name_the_files_and_the_kind_of_error(tmp
     # Blocking is exactly what it was: incomplete and no finding; the text counts the files by
     # what went wrong. No retry ran here, so a longer scan time may still help.
     assert not result.complete and result.findings == () and result.coverage == 4
+    assert set(result.skipped_files) == set(names[:3])
+    assert "timeout" in result.skipped_files["src/a.js"]
     assert result.detail == (
         "Semgrep could not fully check 3 of 4 files: 1 ran out of time (not all could be tried "
         "again; a longer --scan-timeout may help); 2 could not be fully read. "
@@ -747,7 +749,8 @@ def test_files_left_out_by_the_retry_cap_are_named_as_such(
     )
     assert hinted(lines_of(result), (
         "Hint: a longer --scan-timeout will not help. These files ran out of time for a rule or while "
-        "tracing data, also when tried again with 120 s per rule. 1 of them were not tried again: "
+        f"tracing data, also when tried again with {semgrep_adapter._RETRY_RULE_TIMEOUT} s per rule. "
+        "1 of them were not tried again: "
         "LEAS tries at most 1 file again."
     ))
 
@@ -962,7 +965,7 @@ def project(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def run_semgrep(project: Path, registration: ToolRegistration, runs: Path) -> ScanResult:
     key = secrets.token_bytes(32)
     root = project.resolve()
-    snapshot = collect(root, key, 120)
+    snapshot = collect(root, key, 120, include_generated=True)
     run_dir = runs / secrets.token_hex(16)
     (run_dir / "work").mkdir(parents=True)
     try:

@@ -17,6 +17,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import engine
+from .discovery import clean_path
 from .models import (
     SCHEMA_VERSION,
     SEVERITY_RANK,
@@ -394,6 +395,7 @@ def check_lines(report: Report, statuses: Mapping[ToolId, ToolStatus]) -> list[d
         checks.append({
             "id": result.requirement.id, "name": _check_label(result), "state": result.state.value,
             "required": result.requirement.release_blocking, "kind": kind, "detail": detail,
+            "skipped_files": {} if result.evidence is None else result.evidence.skipped_files,
         })
     return checks
 
@@ -572,9 +574,14 @@ def verdict(report: Report, decision: GateDecision, checks: Sequence[Mapping[str
             f"RESULT: RISKS ACCEPTED - a person accepted {_plural(len(accepted), 'required check')} that did not pass.",
             "  The other required checks passed. See the RISK lines below. Accepting a risk does not fix it.",
         ]
+    if decision.allowed and (report.scanner_coverage.pending or report.skipped_files):
+        return "PARTLY CHECKED", [
+            "RESULT: PARTLY CHECKED - scanner coverage is incomplete.",
+            "  See unfinished checks and skipped files below.",
+        ]
     if decision.allowed:
         return "READY", [
-            "RESULT: READY - every required check passed for these files.",
+            "RESULT: READY - every applicable scanner completed and every required check passed.",
             "  This is not a guarantee that the software is secure.",
         ]
     if plan:
@@ -623,6 +630,12 @@ def summary_text(
             lines.append(f"  [{mark}] {check['name']}{detail}")
     if unfinished:
         lines.append("  PART and -- mean not finished. LEAS never counts these as passed.")
+    for check in code:
+        skipped = check["skipped_files"]
+        if isinstance(skipped, dict) and skipped:
+            lines += ["", f"FILES NOT FULLY CHECKED BY {check['name']}:", *(
+                f"  - {clean_path(path)}: {reason}" for path, reason in skipped.items()
+            )]
     gaps = _not_checked(report, git_history)
     if gaps:
         lines += ["", "NOT CHECKED: LEAS CANNOT READ THIS", *(f"  - {gap}" for gap in gaps)]
@@ -639,6 +652,10 @@ def summary_text(
             lines.append(f"  {required} of them must also pass before LEAS says READY.")
     if excluded:
         lines += ["", f"SKIPPED FOLDERS (not checked): {', '.join(excluded)}"]
+    if report.skipped_files:
+        lines += ["", "SKIPPED GENERATED FILES (not checked):", *(
+            f"  - {clean_path(path)}: {reason}" for path, reason in report.skipped_files.items()
+        )]
     steps = next_steps(
         report, statuses, unfinished=bool(unfinished), database_age=database_age, git_history=git_history,
     )
@@ -666,6 +683,7 @@ def summary_data(
         "release_allowed": decision.allowed,
         "blockers": list(decision.blockers),
         "excluded": list(excluded),
+        "skipped_files": report.skipped_files,
         "not_checked": _not_checked(report, git_history),
         "next": next_steps(
             report, statuses, unfinished=unfinished, database_age=database_age, git_history=git_history,

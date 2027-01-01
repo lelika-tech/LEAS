@@ -30,6 +30,50 @@ _SCANNED = re.compile(rb"scanned ~(\d+) bytes")
 # The quantifiers are possessive so that the matcher's memory does not grow with the length of the text.
 _WIDE_TEXT = re.compile(rb"(?:[\t\n\r\x20-\x7e]\0{1,3}+){8,}+")
 _ZERO_BYTES = re.compile(rb"\0+")
+_SOURCE_LIMIT = 2 * 1024**2
+_REDACTOR = r"\bredact(?:String|Secrets|Value|Payload|Object|Log)?\s*\("
+_NON_SECRET = re.compile(
+    r"^\s*(?:(?:const|let|var)\s+)?(?:[A-Za-z0-9_]*(?:salt|keylen(?:gth)?|key_length))"
+    r"\s*(?:,|[=:])", re.IGNORECASE
+)
+_FIREBASE_CONFIG = re.compile(
+    r"\b(?:firebase[\w]*api[\w]*key|defaultFirebase[\w]*ApiKey)\b|"
+    r"\bapiKey\s*:\s*process\.env\.[A-Z_]*FIREBASE[A-Z_]*API_KEY\b",
+    re.IGNORECASE,
+)
+
+
+def _classification(path: str, lines: list[str], start: int, end: int, rule: str) -> str:
+    match = "\n".join(lines[start - 1:end])
+    if rule == "generic-api-key" and _NON_SECRET.match(match):
+        return "not-secret"
+    if rule == "gcp-api-key":
+        # A literal may begin on its own line, after a comment and an incomplete assignment.
+        index = start - 2
+        while index >= max(0, start - 6) and lines[index].lstrip().startswith("//"):
+            index -= 1
+        assignment = (
+            lines[index] if index >= 0 and lines[index].rstrip().endswith(("=", ":")) else ""
+        )
+        if (
+            _FIREBASE_CONFIG.search(assignment + "\n" + match)
+            or (Path(path).name.casefold() == "google-services.json" and re.search(r'"current_key"\s*:', match))
+        ):
+            return "firebase"
+    parts = path.casefold().split("/")
+    test_file = bool(set(parts[:-1]) & {"__tests__", "tests", "test", "fixtures"}) or bool(
+        re.search(r"\.(?:test|spec)\.[cm]?[jt]sx?$", parts[-1])
+    )
+    if not test_file:
+        return "secret"
+    if re.search(_REDACTOR, match, re.IGNORECASE):
+        return "fixture"
+    assignment = re.match(r"\s*(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=", match)
+    if assignment:
+        continuation = "\n".join(lines[end:end + 8])
+        if re.search(_REDACTOR + rf"[^;\n]*\b{re.escape(assignment[1])}\b", continuation, re.IGNORECASE):
+            return "fixture"
+    return "secret"
 
 
 def make_text_readable(source: Path, names: frozenset[str], scratch: Path) -> None:
@@ -113,19 +157,47 @@ class GitleaksAdapter(Adapter):
         if not isinstance(report, list):
             raise AdapterError("The Gitleaks report is not a list.")
         findings = []
+        cached_path: str | None = None
+        lines: list[str] = []
         for item in report:
             if not isinstance(item, dict) or not isinstance(item.get("RuleID"), str):
                 raise AdapterError("A Gitleaks finding is malformed.")
-            line = item.get("StartLine")
-            column = item.get("StartColumn")
+            path = context.snapshot_path(item.get("File") if isinstance(item.get("File"), str) else None)
+            line, column = item.get("StartLine"), item.get("StartColumn")
+            end_line, end_column = item.get("EndLine"), item.get("EndColumn")
+            if (
+                path is None or type(line) is not int or type(column) is not int
+                or type(end_line) is not int or type(end_column) is not int
+                or not (0 < line <= end_line < 10**9 and 0 < column < 10**9 and 0 < end_column < 10**9)
+                or (end_line == line and end_column < column)
+            ):
+                raise AdapterError("A Gitleaks finding has an invalid redacted location.")
+            if cached_path != path:
+                cached_path = path
+                source = context.source / path
+                lines = (
+                    source.read_text(encoding="utf-8", errors="replace").splitlines()
+                    if source.stat().st_size <= _SOURCE_LIMIT else []
+                )
+            rule = item["RuleID"]
+            category = _classification(path, lines, line, end_line, rule) if line <= len(lines) else "secret"
+            if category == "not-secret":
+                continue
+            note = category != "secret"
+            if category == "fixture":
+                rule, title = "leas-secret-fixture", "Credential-shaped fixture passed to a redactor."
+            elif category == "firebase":
+                rule, title = "leas-firebase-client-config", "Public Firebase client API configuration."
+            else:
+                title = item.get("Description") or "Potential secret"
             findings.append(RawFinding(
-                rule_id=item["RuleID"],
-                severity=FindingSeverity.HIGH,
-                title=item.get("Description") or "Potential secret",
-                path=item.get("File") if isinstance(item.get("File"), str) else None,
-                line=line if isinstance(line, int) else None,
-                cwe=(798,),
-                remediation="Remove the secret from the source, rotate it, and load it at runtime.",
-                discriminator=str(column) if isinstance(column, int) else "",
+                rule_id=rule, severity=FindingSeverity.INFO if note else FindingSeverity.HIGH,
+                title=title, path=path, line=line, column=column, end_line=end_line, end_column=end_column,
+                cwe=() if note else (798,),
+                remediation=(
+                    "Verify that this is synthetic or restricted client configuration, not a private credential."
+                    if note else "Remove the secret from the source, rotate it, and load it at runtime."
+                ),
+                discriminator=str(column),
             ))
         return ScanResult(True, tuple(findings), len(context.files))

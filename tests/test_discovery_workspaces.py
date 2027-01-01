@@ -57,6 +57,25 @@ def root(tmp_path: Path) -> Path:
     return target
 
 
+def test_generated_skips_are_exact_and_can_be_included(root: Path) -> None:
+    normal = {"src/vendor/route.ts": "return value;\n", "edge.txt": "a" * 500 + "\r\n"}
+    generated = {
+        "app.min.js": "1;\n", "assets/monaco/source.js": "1;\n",
+        "workers/tsWorker.js": "1;\n", "assets/bundle.js": "x" * 501 + "\n",
+    }
+    for name, content in (normal | generated).items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content.encode())
+    default = collect(root, KEY, 30)
+    included = collect(root, KEY, 30, include_generated=True)
+    assert set(default.digests) == normal.keys()
+    assert default.skipped_files.keys() == generated.keys()
+    assert all(default.skipped_files.values())
+    assert included.digests.keys() == (normal | generated).keys() and not included.skipped_files
+    assert default.version != included.version
+
+
 def deps(*names: str, section: str = "dependencies") -> dict[str, object]:
     return {section: dict.fromkeys(names, "1.0.0")}
 
@@ -288,11 +307,11 @@ def test_operator_excluded_directories_are_not_read(root, monkeypatch):
 
 
 def test_excluded_manifests_do_not_count_toward_the_limits(root):
-    files: dict[str, object] = {f"vendored/p{index:03d}/package.json": {} for index in range(MANIFEST_COUNT + 1)}
+    files: dict[str, object] = {f"archived/p{index:03d}/package.json": {} for index in range(MANIFEST_COUNT + 1)}
     files["apps/web/package.json"] = deps("next")
     build(root, files)
     assert "more than" in failure(root)
-    assert detect(root, "vendored").technologies == canonical({Technology.NEXT, Technology.NODE})
+    assert detect(root, "archived").technologies == canonical({Technology.NEXT, Technology.NODE})
 
 
 @pytest.mark.parametrize("seed", range(30))

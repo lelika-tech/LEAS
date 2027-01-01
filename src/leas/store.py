@@ -77,12 +77,15 @@ def state_directory(path: Path, root: Path) -> Path:
     return resolved
 
 
-def initialize(directory: Path, root: Path, excludes: tuple[str, ...] = ()) -> None:
+def initialize(
+    directory: Path, root: Path, excludes: tuple[str, ...] = (), *, include_generated: bool = False,
+) -> None:
     authority.require_operator()
     authority.require_external_storage(directory)
     excludes = normalize_excludes(excludes)
     owner = authority.principal()
     database = directory / DB_NAME
+    scope = {"excludes": excludes, "include_generated": True} if include_generated else excludes
     try:
         authority.create_private_state(directory, database, owner)
         authority.check_private(directory, owner)
@@ -98,18 +101,22 @@ def initialize(directory: Path, root: Path, excludes: tuple[str, ...] = ()) -> N
                 db.execute(statement)
             db.execute(
                 "INSERT INTO metadata VALUES (?, ?, ?, ?, ?)",
-                (STORE_VERSION, _target_id(root), secrets.token_bytes(32), owner, json.dumps(excludes)),
+                (STORE_VERSION, _target_id(root), secrets.token_bytes(32), owner, json.dumps(scope)),
             )
     except sqlite3.Error:
         raise LeasError("State initialization failed; use a new directory after investigating.") from None
 
 
 class Store:
-    def __init__(self, db: sqlite3.Connection, key: bytes, excludes: tuple[str, ...] = ()):
+    def __init__(
+        self, db: sqlite3.Connection, key: bytes, excludes: tuple[str, ...] = (),
+        *, include_generated: bool = False,
+    ):
         self.db = db
         self.key = key
         # Fixed at init; changing scope requires a new state directory.
         self.excludes = excludes
+        self.include_generated = include_generated
 
     @contextmanager
     def transaction(self, *, write: bool = False) -> Generator[None, None, None]:
@@ -402,10 +409,17 @@ def open_store(directory: Path, root: Path, *, writable: bool = False) -> Genera
                 raise LeasError("The state database has invalid snapshot metadata.")
             (stored,) = db.execute("SELECT excludes FROM metadata").fetchone()
             try:
-                excludes = normalize_excludes(json.loads(stored))
+                scope = json.loads(stored)
+                include_generated = False
+                if isinstance(scope, dict):
+                    include_generated = scope.get("include_generated")
+                    if not isinstance(include_generated, bool):
+                        raise LeasError("Invalid generated-file scope.")
+                    scope = scope.get("excludes")
+                excludes = normalize_excludes(scope)
             except (TypeError, ValueError, RecursionError, LeasError):
                 raise LeasError("The state database has invalid scope metadata.") from None
-            yield Store(db, key, excludes)
+            yield Store(db, key, excludes, include_generated=include_generated)
     except FileNotFoundError:
         raise LeasError("No state database was found; run leas init first.") from None
     except (sqlite3.Error, OSError):

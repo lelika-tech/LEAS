@@ -1,4 +1,4 @@
-# LEAS operations (0.12.0b1)
+# LEAS operations (0.12.0b2)
 
 This runbook covers separation of duties, building and qualifying a release, provisioning scanners, daily operation, upgrade, rollback and recovery. LEAS verifies a **source snapshot and a registered test environment** (gate scope `source_and_test_environment`). It does not attest the deployed artifact (LEAS-OPS-001 is planned) and does not replace production change control.
 
@@ -133,6 +133,8 @@ Bind each test deployment with `env add NAME --url ORIGIN --build-root DIR --pat
 
 **Quick path with `leas scan`:** results live in `%LOCALAPPDATA%\LEAS` (Windows) or `$XDG_DATA_HOME/leas` (`~/.local/share/leas` when unset): `projects\<name>-<id>` holds one state per project and `reports` holds the HTML reports. Set `LEAS_HOME` (an absolute path) to move it. A scan works on a private copy of the project below `projects\<name>-<id>\runs` and deletes it afterwards. When LEAS is killed, that copy, including any `.env` file, stays until the next `leas scan` of any project, which removes it. `leas setup --install` puts scanners in `tools` below it; `LEAS_TOOLS` adds other folders. `app`, `bin` and `python` hold the program itself. The user installer (`install.cmd`, `install.sh`) can be run again to update; it replaces `app` and keeps `projects`, `reports` and `tools`. Keep the folder private and out of synced storage. A scanner is pinned only after a person types `yes`, so a person must approve the scanners once before unattended jobs can use `scan --json --gate` or `audit --gate`.
 
+**Upgrading to 0.12.0b2:** state format 5 is unchanged. The evaluators changed (v13), so earlier results are stale and earlier risk acceptances no longer apply: check every project again. Generated-file scope changes require fresh state.
+
 **Upgrading to 0.12.0b1:** state format 5 is unchanged. The evaluators changed (v11), so earlier results are stale and earlier risk acceptances no longer apply: check every project again.
 
 **Upgrading to 0.11.0:** state format 5 is unchanged. The evaluators changed (v10), so earlier results are stale: check every project again. Environments and scanner approvals are kept. Earlier risk acceptances no longer apply, because they are bound to the policy fingerprint: review the new results and accept again if needed (the load check's findings are now also grouped by limit). Run the installer again: it replaces the `leas` command in `bin` and the desktop icon.
@@ -172,6 +174,7 @@ Bind each test deployment with `env add NAME --url ORIGIN --build-root DIR --pat
 
 ## Recover or roll back
 
+- **Rolling back 0.12.0b2:** reinstall a previously qualified version and check every project again; do not rely on evidence from the newer evaluator.
 - **Rolling back 0.12.0b1:** run the installer of 0.11.0 again. State format 5 and the registrations are unchanged, but the evaluators differ, so check every project again.
 - **Rolling back 0.11.0:** run the installer of 0.10.0 again. State format 5 and the registrations are unchanged, but the evaluators differ, so check every project again.
 - **Rolling back 0.10.0:** run the installer of 0.9.0 again. State format 5 is unchanged, but the evaluators differ, so check every project again. k6 registrations that use `steps` must be registered again with `vus`, because 0.9.0 does not know that setting.
@@ -183,7 +186,7 @@ Bind each test deployment with `env add NAME --url ORIGIN --build-root DIR --pat
 
 ## Test record
 
-LEAS 0.12.0b1 is a beta tested on Windows x64 with Python 3.12.10. Other platforms and Python versions are not qualified. Keep run logs, project details and test results in a private release record outside the checkout.
+LEAS 0.12.0b2 is a beta tested on Windows x64 with Python 3.12. Other platforms and Python versions are not qualified. Keep run logs, project details and test results in a private release record outside the checkout.
 
-Policy fingerprint (LEAS Baseline 2.0, evaluators v11): `94d508c9aa0ce9ea555a12d9925683bc640e94643b2b0feae546e023233bb690`.
+Policy fingerprint (LEAS Baseline 2.0, evaluators v13): `2fa658daaa4f08e81d23e53548cfd42af6b33b253f03f942f90e64bdaec17697`.
 

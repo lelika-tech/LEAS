@@ -67,6 +67,7 @@ UNTRACED = "-untraced"
 # A finding of the first rule takes the place of one of the second rule at the same position.
 REPLACES = {
     "leas-tls-verification-disabled-outside-production": "leas-tls-verification-disabled",
+    "leas-open-redirect-normalized-path": "leas-open-redirect",
 }
 # Rules that match both a whole function and lines inside it. Only the outermost match is
 # reported, so that one problem gives one finding.
@@ -78,12 +79,12 @@ COMPONENTS = ("venv-config", "venv-lib", "venv-scripts", "python-home")
 # time runs out, the batches that finished are kept.
 _COMMAND_LINE_LIMIT = 32_766
 _BATCH_FILES = 2_000
-_RULE_TIMEOUT = "30"
+_RULE_TIMEOUT = "45"
 # Files whose analysis ran out of time get one more try, in small groups, with four times the
 # time per rule. A group that does not finish leaves its files as they were after the first try.
 # Semgrep's limit for following data inside one function has no option, but a small group
 # competes less for the computer, so such files often finish on the second try.
-_RETRY_RULE_TIMEOUT = "120"
+_RETRY_RULE_TIMEOUT = "180"
 _RETRY_FILES = 10
 _RETRY_MAX_FILES = 200
 # The default scan time grows with the number of files: a large project measured about 0.4 s per
@@ -1181,6 +1182,25 @@ class SemgrepAdapter(Adapter):
             return ScanResult(
                 False, (), 0, "The snapshot has no JavaScript or TypeScript files for Semgrep."
             )
+        missing = required - covered
+        missing_reason = (
+            "no scan result before the scan time limit" if stopped else "Semgrep returned no scan result"
+        )
+
+        def coverage_gaps(kinds: dict[str, int], unplaced: int = 0) -> dict[str, str]:
+            affected = required if skipped_rules or unplaced else (set(kinds) | missing)
+            gaps = {}
+            for name in sorted(affected):
+                reasons = _kind_labels(kinds.get(name, 0))
+                if name in missing:
+                    reasons.append(missing_reason)
+                if skipped_rules:
+                    reasons.append("one or more LEAS rules were skipped")
+                if not reasons and unplaced:
+                    reasons.append("coverage uncertain: an analysis error had no file location")
+                gaps[name] = ", ".join(reasons)
+            return gaps
+
         if errors or stopped:
             # Error messages quote source text, so only validated snapshot paths are named.
             kinds: dict[str, int] = {}
@@ -1206,17 +1226,19 @@ class SemgrepAdapter(Adapter):
                 ),
                 SUMMARY_MEDIA_TYPE,
                 gap=_gap(kinds, diagnosis) if not (unplaced or skipped_rules or required - covered) else (),
+                skipped_files=coverage_gaps(kinds, unplaced),
             )
         if skipped_rules:
             return ScanResult(
-                False, tuple(findings), len(required & covered),
+                False, tuple(findings), 0,
                 f"Semgrep skipped {len(skipped_rules)} LEAS rule(s).",
+                skipped_files=coverage_gaps({}),
             )
-        missing = required - covered
         if missing:
             return ScanResult(
                 False, tuple(findings), len(required & covered),
                 f"Semgrep did not analyze {len(missing)} of {len(required)} JavaScript or "
                 f"TypeScript files, including {describe_names(missing)}.",
+                skipped_files=coverage_gaps({}),
             )
         return ScanResult(True, tuple(findings), len(required))

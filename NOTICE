@@ -23,6 +23,10 @@ LEAS invokes external scanners (Gitleaks, Semgrep, OSV-Scanner, Trivy, Syft, OWA
 Playwright, k6 and axe-core) as separate, operator-installed programs. None of them is
 bundled or redistributed with LEAS; each remains under its own license.
 
+LEAS installs and uses the Tree-sitter Python bindings (py-tree-sitter) and the
+Tree-sitter TypeScript grammar (tree-sitter-typescript), each under the MIT license.
+Their distribution packages include their respective license notices.
+
 src/leas/scanners/assets/gitleaks/leas-gitleaks.toml contains detection rules derived
 from the Gitleaks v8.30.1 default configuration (config/gitleaks.toml), with its path
 allowlists removed by tools/vendor_gitleaks_rules.py:

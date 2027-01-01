@@ -30,6 +30,7 @@ from .models import (
     DiscoveryResult,
     Environment,
     LeasError,
+    Observation,
     Requirement,
     State,
     ToolId,
@@ -250,6 +251,9 @@ def _run_scan(
     )
     with store.transaction(write=True):
         store.record_scan(outcome.evidence, outcome.findings, outcome.artifact)
+    if outcome.evidence.observation in {Observation.TOOL_FAILED, Observation.TOOL_UNAVAILABLE, Observation.INCOMPLETE}:
+        label = quickstart.METHOD_TOOL_LABELS.get(requirement.method, requirement.method.value)
+        _log(f"ERROR: {label} did not complete: {outcome.evidence.detail or 'no scanner detail available'}")
 
 
 ExcludeOption = Annotated[list[str] | None, typer.Option(
@@ -377,6 +381,9 @@ def scan(
         "--tools", readable=False, help="Extra folder to look in for scanner programs; repeatable.",
     )] = None,
     exclude: ExcludeOption = None,
+    include_generated: Annotated[bool, typer.Option(
+        "--include-generated", help="Include vendored and minified files. Set when first scanning with this state.",
+    )] = False,
     scan_timeout: Annotated[float, typer.Option(help="Per-tool budget in seconds (default 900; the code check of a large project gets more).")] = DEFAULT_SCAN_TIMEOUT,
     output: Annotated[Path | None, typer.Option(
         "--output", readable=False, help="New private HTML report file; the default is the LEAS reports folder.",
@@ -413,8 +420,9 @@ def scan(
         # Read the project before its scope is fixed: a first check that fails must leave --exclude open.
         collect(
             target.root, secrets.token_bytes(32), target.timeout, normalize_excludes(scope), _reading, _log,
+            include_generated=include_generated,
         )
-        initialize(target.state, target.root, scope)
+        initialize(target.state, target.root, scope, include_generated=include_generated)
         _log(f"First check of this project. Results are kept privately in {target.state}")
     policy = engine.load_policy()
     run_id = secrets.token_hex(8)
@@ -426,7 +434,9 @@ def scan(
                 if database.parent != target.state:
                     removed += staging.remove_abandoned(database.parent / service.RUNS)
         _removed_copies(removed)
-        if wanted and not set(wanted) <= set(store.excludes):
+        if (wanted and not set(wanted) <= set(store.excludes)) or (
+            include_generated and not store.include_generated
+        ):
             raise LeasError(
                 "This project was first checked with a different scope, which cannot change. "
                 f"To change it, delete the results folder {target.state} (this erases earlier results) "
@@ -456,6 +466,9 @@ def scan(
             earlier = store.last_finished_scan()
             store.record_event("scan_started", run_id, "{}")
     ready = [status.label for status in statuses if status.state == "ready"]
+    for status in statuses:
+        if status.state in {"problem", "blocked"}:
+            _log(f"ERROR: {status.label} cannot run: {status.detail}")
     _log(f"Scanners ready: {', '.join(ready) or 'none'}. Running checks (the first run can take minutes)...")
     database = next((s.registration.data_dir for s in statuses if s.registration and s.registration.data_dir), None)
     age = provision.database_age_days(Path(database)) if database else None
@@ -619,7 +632,10 @@ def _registered_for_code(target: service.Target, store: Store, environment: Envi
     if environment.application_version is None:
         return False
     _log(f"Checking whether the code changed since the test site {environment.name} was saved...")
-    version = collect(target.root, store.key, target.timeout, store.excludes, _reading, _log).version
+    version = collect(
+        target.root, store.key, target.timeout, store.excludes, _reading, _log,
+        include_generated=store.include_generated,
+    ).version
     try:
         environments.require_build(environment, version)
     except LeasError:
@@ -920,7 +936,10 @@ def _run_audit(
     notice = None if progress is None else _log
     steps = None if progress is None else _step
     with open_store(target.state, target.root, writable=True) as store:
-        snapshot = collect(target.root, store.key, target.timeout, store.excludes, reading, notice)
+        snapshot = collect(
+            target.root, store.key, target.timeout, store.excludes, reading, notice,
+            include_generated=store.include_generated,
+        )
         observations = engine.evaluate(policy, snapshot)
         with store.transaction(write=True):
             tools = store.tools()
@@ -969,7 +988,8 @@ def _run_audit(
             )
             attempted.append(requirement.id)
         if attempted and collect(
-            target.root, store.key, target.timeout, store.excludes, reading
+            target.root, store.key, target.timeout, store.excludes, reading,
+            include_generated=store.include_generated,
         ).version != snapshot.version:
             raise LeasError("Source changed during the audit; results were recorded for the earlier snapshot. Re-audit.")
         with store.transaction():
@@ -1059,6 +1079,7 @@ def _verify_scan(
         snapshot = collect(
             target.root, store.key, target.timeout, store.excludes,
             None if progress is None else _reading, None if progress is None else _log,
+            include_generated=store.include_generated,
         )
         with store.transaction():
             registration = store.tools().get(tool)
@@ -1120,7 +1141,9 @@ def verify(
         if env is not None:
             raise LeasError("Built-in checks read the source snapshot and take no environment.")
         with open_store(target.state, target.root, writable=True) as store:
-            snapshot = collect(target.root, store.key, target.timeout, store.excludes)
+            snapshot = collect(
+                target.root, store.key, target.timeout, store.excludes, include_generated=store.include_generated,
+            )
             observations = engine.evaluate(policy, snapshot, requirement_id)
             with store.transaction(write=True):
                 store.write(observations)
@@ -1199,7 +1222,9 @@ def artifact(
     policy.select(requirement_id)
     destination = _export_path(target, output)
     with open_store(target.state, target.root) as store:
-        snapshot = collect(target.root, store.key, target.timeout, store.excludes)
+        snapshot = collect(
+            target.root, store.key, target.timeout, store.excludes, include_generated=store.include_generated,
+        )
         with store.transaction():
             assessment, _ = service.assess(store, policy, snapshot)
             stored = store.artifact(requirement_id)
@@ -1464,8 +1489,12 @@ def _register_environment(
 
 
 def _build_version(target: service.Target, store: Store, build: Path) -> str:
-    version = collect(target.root, store.key, target.timeout, store.excludes).version
-    if build != target.root and collect(build, store.key, target.timeout, store.excludes).version != version:
+    version = collect(
+        target.root, store.key, target.timeout, store.excludes, include_generated=store.include_generated,
+    ).version
+    if build != target.root and collect(
+        build, store.key, target.timeout, store.excludes, include_generated=store.include_generated,
+    ).version != version:
         raise LeasError("The build source does not match the application snapshot. Rebuild before registering.")
     return version
 
@@ -1511,7 +1540,7 @@ def risk_accept(
     policy = engine.load_policy()
     policy.select(requirement_id)
     with open_store(state, root, writable=True) as store:
-        snapshot = collect(root, store.key, target.timeout, store.excludes)
+        snapshot = collect(root, store.key, target.timeout, store.excludes, include_generated=store.include_generated)
         with store.transaction():
             revision = store.revision(requirement_id)
             reviewed, _ = service.assess(store, policy, snapshot)
@@ -1531,7 +1560,7 @@ def risk_accept(
     _require_human_approval(requirement_id)
     policy = engine.load_policy()
     with open_store(state, root, writable=True) as store:
-        snapshot = collect(root, store.key, target.timeout, store.excludes)
+        snapshot = collect(root, store.key, target.timeout, store.excludes, include_generated=store.include_generated)
         if (snapshot.version, policy.fingerprint) != (
             reviewed.application_version, reviewed.policy_fingerprint
         ):
@@ -1581,7 +1610,7 @@ def risk_list(ctx: typer.Context) -> None:
     root, state = target.root, target.state
     policy = engine.load_policy()
     with open_store(state, root) as store:
-        snapshot = collect(root, store.key, target.timeout, store.excludes)
+        snapshot = collect(root, store.key, target.timeout, store.excludes, include_generated=store.include_generated)
         with store.transaction():
             risks = store.read_risks()
             assessment, _ = service.assess(store, policy, snapshot)

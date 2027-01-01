@@ -183,9 +183,9 @@ def register(
         )
     except runner.ToolTimeout:
         raise RegistrationError(f"{instance.display_name} did not report its version in time.") from None
-    except runner.ToolLaunchError:
+    except runner.ToolLaunchError as error:
         raise RegistrationError(
-            f"{instance.display_name} could not be started; the OS or its policy may block it."
+            f"{instance.display_name} could not be started: {error or 'unknown launch error'}."
         ) from None
     except AdapterError:
         raise RegistrationError(f"{instance.display_name} returned unusable version output.") from None

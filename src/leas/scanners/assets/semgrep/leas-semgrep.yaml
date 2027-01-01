@@ -3649,3 +3649,146 @@ rules:
               - pattern: document.write(...)
               - pattern: document.writeln(...)
           - pattern-not: document.$WRITE("...")
+
+  - id: leas-regex-backtracking-on-input
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: An ambiguous regular expression runs on input from outside.
+    metadata:
+      cwe: ["CWE-1333"]
+      leas_severity: high
+      leas_title: An ambiguous regular expression runs on input from outside.
+      leas_remediation: Make repeated alternatives disjoint and remove overlapping repetitions, or use a linear-time engine.
+    mode: taint
+    pattern-sources:
+      - pattern-regex: \b(req|request)\.((query|params|body|headers)\b|(json|text|formData)\()
+      - pattern: new URL($REQ.url).searchParams.get(...)
+      - pattern-regex: \b(?:email|mail|message)\.(?:subject|text|body|html)\b
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  function $F(..., $VALUE, ...) { ... }
+              - pattern-inside: |
+                  (..., $VALUE, ...) => { ... }
+          - metavariable-regex:
+              metavariable: $VALUE
+              regex: (?i)^(userInput|rawInput|emailBody|emailText|emailSubject|messageText|mailBody)$
+          - focus-metavariable: $VALUE
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $REGEX.test($VALUE)
+              - pattern: $REGEX.exec($VALUE)
+              - pattern: $VALUE.match($REGEX)
+              - pattern: $VALUE.matchAll($REGEX)
+              - pattern: $VALUE.search($REGEX)
+              - pattern: $VALUE.replace($REGEX, ...)
+              - pattern: $VALUE.replaceAll($REGEX, ...)
+              - pattern: $VALUE.split($REGEX, ...)
+          - metavariable-analysis:
+              analyzer: redos
+              metavariable: $REGEX
+          - focus-metavariable: $VALUE
+      # Conservative fallback for common literal shapes the offline analyzer does not recognize.
+      - patterns:
+          - pattern-either:
+              - pattern: $REGEX.test($VALUE)
+              - pattern: $REGEX.exec($VALUE)
+              - pattern: $VALUE.match($REGEX)
+              - pattern: $VALUE.replace($REGEX, ...)
+          - metavariable-regex:
+              metavariable: $REGEX
+              regex: '(?x)^/.*?(?:\((?:\?:)?[a-zA-Z0-9.\\]{1,16}[*+]\)[*+]|\((?:\?:)?([a-zA-Z0-9]{1,16})\|\1\)[*+]|(\\[sdw]|[a-zA-Z0-9.])[*+]\2[*+]|(\\[sdw])[*+][^/\r\n]{0,48}\3[*+][^/\r\n]{0,48}\3[*+])'
+          - focus-metavariable: $VALUE
+
+  - id: leas-open-redirect-normalized-path
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: A redirect uses a normalized path without a post-normalization destination check.
+    metadata:
+      cwe: ["CWE-601"]
+      leas_severity: medium
+      leas_title: A redirect uses a normalized path without a post-normalization destination check.
+      leas_remediation: Validate the final target after URL normalization; reject authority-like slash or backslash prefixes, or select a destination from a fixed allow-list.
+    mode: taint
+    pattern-sources:
+      - pattern-regex: \b(req|request)\.((query|params|body)\b|(json|formData)\()
+      - pattern: new URL($REQ.url).searchParams.get(...)
+      - pattern: $REQ.nextUrl.searchParams.get(...)
+      - pattern: (await fetch(...)).json()
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: NextResponse.redirect($DEST, ...)
+              - pattern: Response.redirect($DEST, ...)
+              - pattern: $RES.setHeader("Location", $DEST)
+              - pattern: $RES.set("Location", $DEST)
+              - pattern: $RES.header("Location", $DEST)
+              - pattern: 'new Response(..., {..., headers: {..., Location: $DEST, ...}, ...})'
+              - pattern: '$RES.writeHead(..., {..., Location: $DEST, ...})'
+              - pattern: router.push($DEST, ...)
+          - pattern-either:
+              - patterns:
+                  - pattern: $DEST
+                  - metavariable-pattern:
+                      metavariable: $DEST
+                      pattern-either:
+                        - pattern: new URL(...).pathname
+                        - pattern: new URL(decodeURIComponent(...), ...)
+                        - pattern: decodeURIComponent(...)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $DEST = new URL(...).pathname;
+                          ...
+                      - pattern-inside: |
+                          $DEST = decodeURIComponent(...);
+                          ...
+              - patterns:
+                  - pattern-either:
+                      - patterns:
+                          - pattern: $DEST
+                          - metavariable-pattern:
+                              metavariable: $DEST
+                              pattern-either:
+                                - pattern: $FILTER(...)
+                                - pattern: new URL($FILTER(...), ...)
+                      - pattern-inside: |
+                          $DEST = $FILTER(...);
+                          ...
+                  - pattern-either:
+                      - pattern-inside: |
+                          function $FILTER($RAW, ...) {
+                            ...
+                            return new URL($RAW, ...).pathname;
+                          }
+                          ...
+                      - patterns:
+                          - pattern-inside: |
+                              function $FILTER($RAW, ...) {
+                                ...
+                                $OUT = new URL($RAW, ...).pathname;
+                                ...
+                                return $OUT;
+                              }
+                              ...
+                          - pattern-not-inside: |
+                              function $FILTER($RAW, ...) {
+                                ...
+                                $OUT = new URL($RAW, ...).pathname;
+                                ...
+                                if ($OUT.startsWith("//") || $OUT.startsWith("/\\")) return "...";
+                                ...
+                                return $OUT;
+                              }
+                              ...
+          - pattern-not-inside: |
+              if ($DEST.startsWith("//") || $DEST.startsWith("/\\")) return "...";
+              ...
+          - pattern-not-inside: |
+              if ($DEST.startsWith("//") || $DEST.startsWith("/\\")) { return "..."; }
+              ...
+          - pattern-not-inside: |
+              if ($DEST.startsWith("//") || $DEST.startsWith("/\\")) throw ...;
+              ...
+          - focus-metavariable: $DEST

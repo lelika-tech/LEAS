@@ -320,6 +320,25 @@ def test_ready_is_only_said_when_all_code_could_be_read(gaps, expected):
     assert ("Nothing right now" in text) is not bool(gaps)
 
 
+def test_optional_scanner_and_default_file_skips_prevent_ready():
+    from leas import engine
+    from leas.models import Report, ScannerCoverage
+
+    for pending, skipped in (
+        (("LEAS-PERF-001",), {}), ((), {"lib.min.js": "minified JavaScript filename"}),
+    ):
+        report = Report(
+            application_version="a" * 64, policy_fingerprint="b" * 64, technologies=(),
+            requirements=(), findings=(), scanner_coverage=ScannerCoverage(completed=(), pending=pending),
+            skipped_files=skipped,
+        )
+        text = quickstart.summary_text(
+            report, engine.gate(report), (), root=Path("app"), seconds=1, report_path=None, excluded=(),
+        )
+        assert "RESULT: PARTLY CHECKED" in text
+        assert all(f"{path}: {why}" in text for path, why in skipped.items())
+
+
 def test_an_accepted_unfinished_check_is_never_called_ready_or_passed():
     from datetime import UTC, datetime
 

@@ -11,7 +11,7 @@ import abc
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import ClassVar
 
 from ..models import (
@@ -50,6 +50,11 @@ class RawFinding:
     remediation: str | None = None
     # Stable, non-secret discriminator for findings that are otherwise identical.
     discriminator: str = ""
+    column: int | None = None
+    end_line: int | None = None
+    end_column: int | None = None
+    # (source, sink, origin) labels chosen by a LEAS detector, never matched content.
+    flow: tuple[str, str, str] | None = None
 
 
 @dataclass(frozen=True)
@@ -69,6 +74,7 @@ class ScanResult:
     # What an incomplete scan could not cover, one line per file. Set only when the tool's own limits are
     # all that is missing and another or longer run would not help; a person may then accept this gap.
     gap: tuple[str, ...] = ()
+    skipped_files: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -130,6 +136,19 @@ class ScanContext:
     work: Path
     environment: Environment | None
     timeout: float
+
+    def snapshot_path(self, raw: str | None) -> str | None:
+        if not raw:
+            return None
+        text = raw.replace("\\", "/")
+        source = self.source.as_posix().rstrip("/") + "/"
+        if text.lower().startswith(source.lower()):
+            text = text[len(source):]
+        parts = PurePosixPath(text.removeprefix("./")).parts
+        if not parts or any(part in ("", ".", "..", "/") for part in parts):
+            return None
+        candidate = "/".join(parts)
+        return candidate if candidate in self.files else None
 
 
 @dataclass(frozen=True)

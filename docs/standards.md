@@ -55,7 +55,7 @@ Automated accessibility rules cover only part of WCAG. A passing `LEAS-A11Y-001`
 
 The licences below belong to each tool's own publisher. They are not the LEAS licence: LEAS itself is under the [LEAS Community License](../LICENSE.md).
 
-LEAS bundles no scanner. Operators install and register each tool themselves. LEAS ships only its own configuration files: the Gitleaks rules (derived from the upstream default rules, see below), Semgrep rules, OSV-Scanner configuration, Syft configuration, k6 script and browser script.
+Operators install and register the external scanners themselves. LEAS ships its own semantic checks and configuration files: the Gitleaks rules (derived from the upstream default rules, see below), Semgrep rules, OSV-Scanner configuration, Syft configuration, k6 script and browser script. Its semantic checks use the separately installed Tree-sitter Python bindings and TypeScript grammar, both MIT-licensed.
 
 | Tool | Licence | Notes for LEAS |
 | --- | --- | --- |

@@ -38,9 +38,29 @@ _WINDOWS_PASSTHROUGH = (
 class ToolTimeout(Exception):
     """The tool exceeded its time budget; its process tree was terminated."""
 
+    def __init__(self, stderr: Path | None = None) -> None:
+        super().__init__()
+        self.stderr = stderr
+
+
+class ToolOutputError(AdapterError):
+    """Tool output exceeded its limit; stderr contains at most the retained prefix."""
+
+    def __init__(self, stderr: Path) -> None:
+        super().__init__("Tool console output exceeded the LEAS size limit.")
+        self.stderr = stderr
+
 
 class ToolLaunchError(Exception):
     """The tool could not be started, for example because the OS blocked it."""
+
+    @classmethod
+    def from_os(cls, stage: str, error: BaseException) -> ToolLaunchError:
+        # OS messages can contain a path or command arguments. Only expose the numeric code.
+        code = getattr(error, "winerror", None) or getattr(error, "errno", None)
+        if not isinstance(code, int) and isinstance(error, pywintypes.error if sys.platform == "win32" else OSError):
+            code = error.args[0] if error.args else None
+        return cls(f"{stage} (OS error {code})" if type(code) is int else stage)
 
 
 def sanitized_environment(work: Path, executable: Path, extra: Mapping[str, str]) -> dict[str, str]:
@@ -136,17 +156,20 @@ class _Tree:
             # Start suspended so no child can be created before the job owns the process.
             flags = 0x00000004 | subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
             process = subprocess.Popen(list(invocation.argv), creationflags=flags, **common)
-        except (OSError, ValueError):
-            raise ToolLaunchError from None
+        except (OSError, ValueError) as error:
+            raise ToolLaunchError.from_os("process creation failed", error) from None
+        stage = "Windows job assignment failed"
         try:
             handle = int(process._handle)  # type: ignore[attr-defined]
             win32job.AssignProcessToJobObject(self.job, handle)
-            if ctypes.WinDLL("ntdll").NtResumeProcess(ctypes.c_void_p(handle)) != 0:
-                raise OSError
-        except (OSError, pywintypes.error):
+            stage = "Windows process resume failed"
+            status = ctypes.WinDLL("ntdll").NtResumeProcess(ctypes.c_void_p(handle))
+            if status != 0:
+                raise OSError(status, stage)
+        except (OSError, pywintypes.error) as error:
             process.kill()
             process.wait()
-            raise ToolLaunchError from None
+            raise ToolLaunchError.from_os(stage, error) from None
         return process
 
     def kill(self, process: subprocess.Popen[bytes]) -> None:
@@ -178,7 +201,10 @@ def run(
     token = secrets.token_hex(8)
     stdout = work / f"stdout-{token}.bin"
     stderr = work / f"stderr-{token}.bin"
-    tree = _Tree()
+    try:
+        tree = _Tree()
+    except (OSError, pywintypes.error if sys.platform == "win32" else OSError) as error:
+        raise ToolLaunchError.from_os("process containment setup failed", error) from None
     try:
         started = time.monotonic()
         process = tree.start(invocation, env)
@@ -218,7 +244,7 @@ def run(
     finally:
         tree.close()
     if timed_out:
-        raise ToolTimeout
+        raise ToolTimeout(stderr)
     if exceeded or any(reader.is_alive() for reader in readers):
-        raise AdapterError("Tool console output exceeded the LEAS size limit.")
+        raise ToolOutputError(stderr)
     return ProcessOutcome(code, duration, stdout, stderr)

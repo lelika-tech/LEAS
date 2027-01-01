@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.12.0b2 (unreleased)
+- Print scanner failures to stderr with safe exit or launch details. Give Semgrep more time per rule and report every known incomplete file separately from its compact summary.
+- Exclude generated and vendored files by default; `scan --include-generated` opts in when creating state. Report generated-file skips and unfinished applicable scanners instead of saying READY.
+- Record coordinates and a redacted span for secret findings. Classify redaction fixtures and Firebase client configuration separately at INFO.
+- Add offline ReDoS and normalized-path redirect rules with original positive and negative fixtures. These are bounded JavaScript/TypeScript checks, not a general proof of linear regex complexity or safe redirect behavior.
+- Retain OSV-Scanner stderr as a private diagnostic artifact on failure or incomplete coverage; it may contain sensitive data.
+- Supplement the ReDoS and normalized-path redirect rules with bounded same-file semantic analysis. Report identified analysis gaps as incomplete coverage rather than treating them as clean.
+- Add generic semantic detectors for 26 further bug classes, with original positive and negative fixtures (`tests/fixtures/<class>/`). The classes cover federated email linking, unsigned cookie security state, one-time token lifecycle, spoofable client IP headers, rate-limit bypass, CSP and matcher gaps, HTML email injection, crypto failure modes, session revocation, inverted role hierarchies, authentication-only privileged routes, fail-open tenant filters, hardcoded credentials and unsafe flags, write-opening feature flags, GraphQL limits, JWT decode without verify, public caching of authenticated responses, control characters in display names, insecure randomness, account enumeration and non-constant comparisons, prototype-polluting merges, unsandboxed SVG, DB TLS, swallowed migration privilege errors, access overrides and backup script exposure. The new class findings name their source, sink and input origin. Precision is uneven: review findings manually. High and critical findings can block the code-check gate.
+- Invalidate earlier evaluator evidence (v13). Use new state for a changed generated-file scope and rerun the checks before relying on results.
+
 ## 0.12.0b1 (unreleased)
 
 - Prepare the first public beta from the internal 0.12.0 candidate.

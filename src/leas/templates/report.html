@@ -66,6 +66,9 @@
     {% elif decision.allowed and decision.accepted_risks %}
       <h2>Allowed, with risks a person accepted</h2>
       <p>Not every check passed. This applies only to the current snapshot and policy. Review the accepted risks and the exclusions before deployment.</p>
+    {% elif decision.allowed and (report.scanner_coverage.pending or report.skipped_files) %}
+      <h2>Partly checked: scanner coverage is incomplete</h2>
+      <p>Review unfinished checks and skipped files before treating this snapshot as ready.</p>
     {% elif decision.allowed %}
       <h2>All required checks are resolved</h2>
       <p>This applies only to the current snapshot and policy. Review exclusions and any accepted risks before deployment.</p>
@@ -245,6 +248,12 @@
           {% else %}<p>No current evidence.</p>{% endif %}
           <p class="note">{{ req.standard.publisher }} {{ req.standard.document }} {{ req.standard.version }} {{ req.standard.control }}</p>
         </details>
+        {% if e and e.skipped_files %}
+        <details>
+          <summary>All {{ e.skipped_files | length }} incompletely checked files</summary>
+          <ul>{% for path, reason in e.skipped_files.items() %}<li><bdi>{{ path }}</bdi>: {{ reason }}</li>{% endfor %}</ul>
+        </details>
+        {% endif %}
         {% set kept = summaries.get(req.id) %}
         {% if kept %}
         <details class="kept">
@@ -267,6 +276,11 @@
         <dt>Policy fingerprint</dt><dd><code>{{ report.policy_fingerprint }}</code></dd>
       </dl>
       {% if report.excluded %}<p class="warning">Excluded entries are not read, hashed or scanned; no requirement covers them.</p>{% endif %}
+      {% if report.skipped_files %}
+        <details><summary>{{ report.skipped_files | length }} generated files not scanned</summary>
+          <ul>{% for path, reason in report.skipped_files.items() %}<li><bdi>{{ path }}</bdi>: {{ reason }}</li>{% endfor %}</ul>
+        </details>
+      {% endif %}
       <p class="note">Scope: {{ report.scope }}. This is not production authorization. Dynamic evidence relies on the operator's confirmation that the build source matched the snapshot at registration. This is not independent proof of the running binary or of what is deployed in production.</p>
     </div>
   </section>
@@ -301,7 +315,9 @@
             {% if f.requirement_id in names %}<a href="#check-{{ f.requirement_id }}">{{ f.requirement_id }} &middot; Review check</a>{% endif %}
           </td>
           <td>
-            {% if f.location and f.location.path %}<code><bdi>{{ f.location.path }}</bdi>{% if f.location.line %}:{{ f.location.line }}{% endif %}</code><br>{% endif %}
+            {% if f.location and f.location.path %}<code><bdi>{{ f.location.path }}</bdi>{% if f.location.line %}:{{ f.location.line }}{% if f.location.column %}:{{ f.location.column }}{% endif %}{% endif %}</code><br>{% endif %}
+            {% if f.flow %}<span class="sub">source <code>{{ f.flow.source }}</code> &rarr; sink <code>{{ f.flow.sink }}</code> &middot; input: {{ f.flow.origin }}</span><br>{% endif %}
+            {% if f.redacted_span %}<code>{{ f.redacted_span.text }} (ends at {{ f.redacted_span.end_line }}:{{ f.redacted_span.end_column }})</code><br>{% endif %}
             {% if f.location and f.location.url_path %}<code><bdi>{{ f.location.url_path }}</bdi></code><br>{% endif %}
             {% if f.package %}<code>{{ f.package.ecosystem }}/{{ f.package.name }}{% if f.package.version %}@{{ f.package.version }}{% endif %}</code>
             {% elif not f.location or not (f.location.path or f.location.url_path) %}No location recorded{% endif %}

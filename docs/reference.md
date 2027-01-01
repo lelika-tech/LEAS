@@ -366,7 +366,7 @@ The Licence column shows each tool's own licence, not the LEAS licence. LEAS its
 | Scanner | Verifies | Requirement | Class | Versions LEAS accepts | Licence | Obtain from |
 | --- | --- | --- | --- | --- | --- | --- |
 | Gitleaks | Secrets in the files of the snapshot | LEAS-SEC-001 | Local | 8.28 up to, not including, 9 | MIT | github.com/gitleaks/gitleaks |
-| Semgrep CE | Insecure code patterns in JavaScript and TypeScript, with 20 packaged LEAS rules | LEAS-SAST-001 | Local | 1.185 up to, not including, 2 | LGPL-2.1 | github.com/semgrep/semgrep, or the `semgrep` package on PyPI |
+| Semgrep CE | Insecure code patterns in JavaScript and TypeScript, supplemented by bounded semantic and selected shell, SQL and Python checks | LEAS-SAST-001 | Local | 1.185 up to, not including, 2 | LGPL-2.1 | github.com/semgrep/semgrep, or the `semgrep` package on PyPI |
 | OSV-Scanner | Known vulnerabilities in locked dependencies, against an offline database that you maintain | LEAS-SCA-001 | Local | 2.3.8 up to, not including, 2.8.0 | Apache-2.0 | github.com/google/osv-scanner |
 | Syft | A CycloneDX software bill of materials | LEAS-SBOM-001 | Local | 1.58 up to, not including, 2 | Apache-2.0 | github.com/anchore/syft |
 | Trivy | Insecure container build configuration in Dockerfiles and infrastructure-as-code files | LEAS-CTR-002 | Local | 0.77.x only | Apache-2.0 | github.com/aquasecurity/trivy |

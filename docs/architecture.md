@@ -1,4 +1,4 @@
-# LEAS architecture, contracts and threat model (0.12.0b1)
+# LEAS architecture, contracts and threat model (0.12.0b2)
 
 Operational procedures and version-specific test coverage are in [operations.md](operations.md) and standards provenance in [standards.md](standards.md).
 
@@ -25,7 +25,7 @@ Data flow for one decision: `collect` builds a snapshot of the target → `engin
 
 ## Requirement contract
 
-Each requirement declares: unique `id`, `category`, `description`, `standard` (publisher, document, version, control), `severity`, `applies_when` (technologies), verification `method`, `acceptance_criteria`, `required_evidence`, `release_blocking`, `retest_conditions`, `risk_acceptance_max_days` (1–365 or `null` = prohibited), `references` (external standard identifiers, see [standards.md](standards.md)) and, for scanner methods only, `finding_threshold`. The policy fingerprint is SHA-256 over `LEAS evaluators v10`, one NUL byte and the exact YAML bytes.
+Each requirement declares: unique `id`, `category`, `description`, `standard` (publisher, document, version, control), `severity`, `applies_when` (technologies), verification `method`, `acceptance_criteria`, `required_evidence`, `release_blocking`, `retest_conditions`, `risk_acceptance_max_days` (1–365 or `null` = prohibited), `references` (external standard identifiers, see [standards.md](standards.md)) and, for scanner methods only, `finding_threshold`. The policy fingerprint is SHA-256 over `LEAS evaluators v13`, one NUL byte and the exact YAML bytes.
 
 | ID | Method | Applies when | Blocking | Fails at | Max acceptance |
 | --- | --- | --- | --- | --- | --- |
@@ -50,11 +50,11 @@ The exact acceptance criteria, evidence and retest conditions are in [baseline.y
 
 **Evidence** (one current record per requirement): `requirement_id`, `application_version` (keyed snapshot ID), `policy_fingerprint`, `evaluator` (method), `collected_at` (UTC), `observation`, and for scanners `tool`, `tool_run` and `findings`, plus an optional bounded, LEAS-authored `detail`.
 
-- `tool_run`: tool, version, `registration_digest` (SHA-256 over the registration: executable hash, component tree hashes, data directory path, version and settings), `environment` and `environment_digest` for dynamic methods, `result_sha256` of the normalized findings (compact JSON; the raw tool output is deleted with the private run directory), `artifact_sha256` and media type when an artifact is retained (the Syft SBOM), exit code and duration.
+- `tool_run`: tool, version, `registration_digest` (SHA-256 over the registration: executable hash, component tree hashes, data directory path, version and settings), `environment` and `environment_digest` for dynamic methods, `result_sha256` of the normalized findings, `artifact_sha256` and media type when an artifact is retained (the Syft SBOM or OSV failure diagnostics), exit code and duration.
 - `findings`: counts per severity, `coverage` (number of scanned units) and `digest` over the open finding fingerprints.
 - Observations: built-in `nonempty_input_present` / `nonempty_input_missing`; scanner `scan_completed`, `incomplete_coverage`, `tool_unavailable`, `tool_failed`.
 
-**Findings** are normalized by the adapter into allowlisted fields: `fingerprint` (keyed HMAC, so it reveals nothing about content), `rule_id`, `severity`, `title`, `location` (relative path and line, or URL path for dynamic tools), `package`, `advisories`, `cwe`, `remediation`. Matched content, secret values, request/response bodies and raw tool output are never stored. A finding whose fingerprint disappears from a later complete scan becomes `resolved`. Raw tool output is kept only in the per-run work directory, which is deleted after the run.
+**Findings** are normalized by the adapter into allowlisted fields: `fingerprint` (keyed HMAC, so it reveals nothing about content), `rule_id`, `severity`, `title`, `location` (relative path and line, or URL path for dynamic tools), `package`, `advisories`, `cwe`, `remediation`, and, where available, a redacted span or semantic source, sink and origin. Matched secret values and request/response bodies are not stored as findings. A finding whose fingerprint disappears from a later complete scan becomes `resolved`. Raw tool output is normally deleted with the per-run work directory; OSV failure or incomplete-coverage stderr is retained as a private diagnostic artifact and may contain sensitive data.
 
 **Current versus historical.** `scanner_coverage.completed` lists scanner requirement IDs with complete current evidence (including failures). `pending` lists the remaining in-scope scanner requirements, including scope loss. An open record must match its completed evidence's time and application version. `report`, `findings` and `next` derive `current_evidence` at read time. An incomplete run retains older open records for follow-up but does not count them as current. The dashboard counts only current open findings by severity.
 
@@ -80,12 +80,12 @@ Fail-closed rules: a missing, unregistered, failing or timed-out scanner is neve
 
 ## Scanner integrations (implemented)
 
-LEAS does not reimplement scanners. An operator registers each external tool once with `leas tool register`; LEAS pins the executable and every component tree by SHA-256, records the data directory path (its contents are an operator-maintained database and are not hashed), probes the version against the adapter's supported range, and records the registration after typed terminal confirmation. Before every run the core re-hashes the executable and components; any change produces `tool_unavailable` and re-registration makes existing evidence `stale`.
+LEAS supplements external scanner results with bounded semantic code analysis. An operator registers each external tool once with `leas tool register`; LEAS pins the executable and every component tree by SHA-256, records the data directory path (its contents are an operator-maintained database and are not hashed), probes the version against the adapter's supported range, and records the registration after typed terminal confirmation. Before every run the core re-hashes the executable and components; any change produces `tool_unavailable` and re-registration makes existing evidence `stale`.
 
 | Tool | Methods (authorization) | Supported versions | Registration | Offline and suppression controls |
 | --- | --- | --- | --- | --- |
 | Gitleaks | gitleaks (local) | 8.28 – <9 | executable | packaged LEAS config (the Gitleaks v8.30.1 default rules with every path allowlist removed, plus LEAS rules; regenerated by `tools/vendor_gitleaks_rules.py`), `dir` subcommand (filesystem scan of the staged copy, no Git history), ignore files and inline allow comments neutralized, `--redact`; the zero bytes inside UTF-16 and UTF-32 text are removed in the private copy first, so that keys in it can match; binary files (by MIME type) are not scanned |
-| Semgrep CE | semgrep (local) | 1.185 – <2 | the venv's `python`; `venv-config`, `venv-lib`, `venv-scripts` and `python-home` derived and pinned | packaged LEAS rules only (20 rules, JavaScript/TypeScript), `--metrics off`, `--oss-only`, no registry rules, `.semgrepignore` and `nosemgrep` not honoured, runs in Python UTF-8 mode, any unparsed file makes the scan incomplete (the result gives the error count first, then how many issues the partial analysis found and how many were high or critical, then up to two affected files; those issues are recorded as current findings, but the check stays blocked and nothing earlier is resolved), a rule identifier that LEAS did not supply, or that is not a string, rejects the report |
+| Semgrep CE | semgrep (local) | 1.185 – <2 | the venv's `python`; `venv-config`, `venv-lib`, `venv-scripts` and `python-home` derived and pinned | packaged LEAS rules and bounded semantic analysis, `--metrics off`, `--oss-only`, no registry rules, `.semgrepignore` and `nosemgrep` not honoured; parse failures and identified analysis gaps make the scan incomplete; unknown rule identifiers reject the report |
 | OSV-Scanner | osv-scanner (local) | 2.3.8 – <2.8.0 | executable, `--data-dir` (offline DB) | `--offline`, no resolution or call analysis, target config ignored |
 | Trivy | trivy-config (local) | 0.77 – <0.78 | executable (no data dir) | embedded checks only, new private cache per run, `--skip-check-update`, telemetry off, target ignores neutralized; standard error is an allowlist (routine `DEBUG`, `INFO` and `WARN` log lines, blank lines and the one exact embedded-checks notice), so any other line makes the scan incomplete, and the result names up to two affected snapshot files (never Trivy's error text) |
 | Syft | syft (local) | 1.58 – <2 | executable | packaged LEAS config, update check off, CycloneDX SBOM retained as artifact |
@@ -214,7 +214,7 @@ Managed exports require a new file outside the application and its state. State 
 
 ## Implemented versus planned
 
-**Implemented in 0.12.0b1:** everything in this document except the items below.
+**Implemented in 0.12.0b2:** everything in this document except the items below.
 
 **Planned:**
 

@@ -230,12 +230,30 @@ class Evidence(Contract):
     findings: FindingSummary | None = None
     # A fixed, LEAS-authored explanation; never tool output.
     detail: ShortText | None = None
+    skipped_files: dict[str, str] = Field(default_factory=dict)
 
 
 class FindingLocation(Contract):
     path: RelativePath | None = None
     url_path: UrlPath | None = None
     line: PositiveInt | None = None
+    column: PositiveInt | None = None
+
+
+class RedactedSpan(Contract):
+    end_line: PositiveInt
+    end_column: PositiveInt
+    text: Literal["[REDACTED]"] = "[REDACTED]"
+
+
+InputOrigin = Literal["public", "authenticated", "admin", "operator", "dev"]
+
+
+class FindingFlow(Contract):
+    # LEAS-authored labels from a fixed vocabulary; never matched source text.
+    source: SafeId
+    sink: SafeId
+    origin: InputOrigin
 
 
 class PackageRef(Contract):
@@ -253,6 +271,8 @@ class Finding(Contract):
     severity: FindingSeverity
     title: ShortText
     location: FindingLocation | None = None
+    redacted_span: RedactedSpan | None = None
+    flow: FindingFlow | None = None
     package: PackageRef | None = None
     advisories: tuple[SafeId, ...] = ()
     cwe: tuple[PositiveInt, ...] = ()
@@ -366,6 +386,7 @@ class Assessment(Contract):
     excluded: tuple[RelativePath, ...] = ()
     # Code and packages in the snapshot that no LEAS check can read, such as "Python code (3 files)".
     not_checked: tuple[ShortText, ...] = ()
+    skipped_files: dict[str, str] = Field(default_factory=dict)
 
 
 class Report(Assessment):

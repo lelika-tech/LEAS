@@ -18,6 +18,7 @@ the scanned directory, snapshot files and exit code).
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import socket
@@ -567,7 +568,13 @@ def test_live_unusable_database_fails_the_scan(tmp_path: Path) -> None:
     registration = register(ToolId.OSV_SCANNER, executable, tmp_path / "register", data_dir=database)
     outcome = scan_project("vulnerable", registration, tmp_path)
     assert outcome.evidence.observation == Observation.TOOL_FAILED
-    assert outcome.evidence.detail == "The tool exited with an unexpected status."
+    assert outcome.evidence.detail == (
+        "The tool exited with unexpected status 127. Raw stderr was retained; it may contain sensitive data."
+    )
+    assert outcome.artifact
+    assert outcome.evidence.tool_run is not None
+    assert outcome.evidence.tool_run.artifact_sha256 == hashlib.sha256(outcome.artifact).hexdigest()
+    assert outcome.evidence.tool_run.artifact_media_type == "application/vnd.leas.osv-stderr"
     assert outcome.findings is None
 
 

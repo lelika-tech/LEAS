@@ -6,7 +6,7 @@ LEAS checks a JavaScript or TypeScript project on your own computer and tells yo
 
 LEAS runs well-known free scanners for you and turns their results into one list: what is wrong, why it matters, how to fix it, and in which file.
 
-> **Status: 0.12.0b1, a beta for testing.** Tested on Windows x64. macOS and Linux have not been tested. It is not a finished release, so please report what goes wrong.
+> **Status: 0.12.0b2, a beta for testing.** Tested on Windows x64. macOS and Linux have not been tested. It is not a finished release, so please report what goes wrong.
 
 ## Start here
 
@@ -26,12 +26,16 @@ When it asks, type `yes` to download the free scanners (about 0.4 GB; 1 GB on di
 | Checked | Not checked |
 | --- | --- |
 | Passwords and keys in the files of the project, in any language | **Git history.** A key that was ever committed is still in there, even after you delete the line |
-| Risky code in JavaScript and TypeScript files | Other languages, shell scripts, SQL, templates, scripts inside HTML pages, and `.vue`, `.svelte` and `.astro` files. The result names which of these your project has |
+| Risky code in JavaScript and TypeScript files; selected shell, SQL and Python patterns | General coverage of other languages, shell scripts or SQL; templates, scripts inside HTML pages, and `.vue`, `.svelte` and `.astro` files. The result names unsupported project files |
 | npm, pnpm, Yarn and Bun packages with known weaknesses | Packages of other languages |
 | Unsafe settings in Dockerfiles, Kubernetes and Terraform files | Your servers, your cloud account and the image you really deploy |
 | With more setup (run `leas test-site` after a scan; see [the guide](docs/getting-started.md#passive-dynamic-scans-with-an-environment)): a running test copy of the website | The website, when you only run a normal check |
 
 The code check looks for a limited set of well-known mistakes. It does not replace a review by a person.
+
+The beta adds bounded semantic checks for authentication and authorization, session and token handling, request and tenant isolation, HTML email, security configuration, and selected database and backup patterns. It also checks some JavaScript and TypeScript regular expressions and redirect flows. Some checks cover selected shell, SQL and Python patterns only; they are not general scanners for those languages.
+
+**Review findings manually:** the new checks can produce false positives and miss real problems. High or critical findings can block the code-check gate; they are not report-only. Identified coverage gaps leave the check incomplete.
 
 ## What the result means
 
@@ -51,7 +55,11 @@ The code check looks for a limited set of well-known mistakes. It does not repla
 
 - **Private.** Your files are not changed. Results stay in your own user folder. The report never shows the value of a password or key, but it does show file names, so do not publish it.
 - **If a file stops the check,** the message names it. To leave something out: `leas scan PROJECT --exclude PATH`. What to leave out is decided at the first check of a project.
+- **Generated and vendored files** are left out by default: minified JavaScript filenames, Monaco/worker bundles, conventional vendor directories, and UTF-8 text with average lines over 500 characters. Package manifests and lockfiles are not excluded by line length. LEAS lists skipped files and reasons. To scan them, use `leas scan PROJECT --include-generated` with fresh state.
+- **An incomplete scanner never makes a project READY.** See `ERROR` on stderr and the per-scanner skipped-file list in the report. Gitleaks reports locations and redacted spans; synthetic redaction fixtures and public Firebase client configuration are informational, not exposed private keys.
 - **Big projects take longer.** Reading the files can take minutes, more in a cloud-synced folder such as OneDrive or while an antivirus program checks each file. LEAS says how far it is while it works. Without `--scan-timeout`, the code check gets more time for a large project by itself. If a check still runs out of time, give it more: `leas scan PROJECT --scan-timeout 3600` (seconds per scanner; the default is 900).
+- **OSV diagnostics may be sensitive.** If the dependency scanner fails or cannot finish, LEAS retains its raw stderr in state. Export it with `leas artifact REQUIREMENT_ID --output FILE` and treat it as sensitive; it is not printed in reports.
+- **Semantic checks are bounded.** The ReDoS and normalized-path redirect checks use same-file JavaScript/TypeScript analysis alongside Semgrep. Other checks follow some aliases, helpers and local imports, but cannot resolve every flow. Unsupported regex syntax, parse failures, and other identified analysis gaps are reported as incomplete coverage; a completed check is not proof that all dynamic or cross-file flows are safe.
 - **If a scan was stopped,** run `leas scan PROJECT --resume` to run only the checks that did not finish. After Ctrl+C, LEAS prints this command for you.
 - **"not in Git"** next to a place means Git does not track that file. It is not shared when you push, but it is still on your computer: fix it too.
 - **Before a release, also check a fresh copy from Git:** `git clone <your repository> release-check`, then `leas scan release-check`. Your working folder may contain extra logs or changes that are not in the release. Revoke and replace any exposed key, even if you deleted it.

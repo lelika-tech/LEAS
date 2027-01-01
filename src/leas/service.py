@@ -92,7 +92,9 @@ def assess(store: Store, policy: engine.Policy, snapshot: Snapshot) -> tuple[Ass
 def read_view(target: Target, *, all_findings: bool = False) -> View:
     policy = engine.load_policy()
     with open_store(target.state, target.root) as store:
-        snapshot = collect(target.root, store.key, target.timeout, store.excludes)
+        snapshot = collect(
+            target.root, store.key, target.timeout, store.excludes, include_generated=store.include_generated,
+        )
         with store.transaction():
             assessment, current = assess(store, policy, snapshot)
             records = tuple(store.findings()) if all_findings else ()

@@ -11,6 +11,7 @@ The live test runs the real Semgrep and is skipped unless LEAS_TEST_SEMGREP name
 from __future__ import annotations
 
 import secrets
+import shutil
 from collections import Counter
 from pathlib import Path
 
@@ -306,3 +307,31 @@ def test_live_dangerous_code_is_found_and_safe_code_is_quiet(tmp_path_factory: p
         (path, rule) for path, rule in per_file if semgrep_adapter.REPLACES.get(path.split("/")[1]) == rule
     )
     assert (missed, noise, doubled, replaced) == ([], [], [], []), f"known gaps that are found now: {found_after_all}"
+
+
+def test_live_benchmark_detector_fixture_thresholds(tmp_path_factory: pytest.TempPathFactory) -> None:
+    registration = register(
+        ToolId.SEMGREP, live_tool("LEAS_TEST_SEMGREP"), tmp_path_factory.mktemp("detector-register"),
+    )
+    root = tmp_path_factory.mktemp("detector-fixtures").resolve()
+    fixtures = Path(__file__).with_name("fixtures")
+    rules = {
+        "redos": "leas-regex-backtracking-on-input",
+        "open-redirect": "leas-open-redirect-normalized-path",
+    }
+    for family in rules:
+        shutil.copytree(fixtures / family, root / family)
+    key = secrets.token_bytes(32)
+    outcome = scan(
+        requirement=requirement(Method.SEMGREP), policy_fingerprint="0" * 64, root=root,
+        snapshot=collect(root, key, 120), key=key, registration=registration, environment=None,
+        runs=tmp_path_factory.mktemp("detector-runs"), timeout=900, stage_timeout=120,
+    )
+    assert outcome.evidence.observation == Observation.SCAN_COMPLETED, outcome.evidence.detail
+    findings = outcome.findings or ()
+    for family, rule in rules.items():
+        vulnerable = {file.relative_to(root).as_posix() for file in (root / family / "vulnerable").iterdir()}
+        safe = {file.relative_to(root).as_posix() for file in (root / family / "safe").iterdir()}
+        assert len(vulnerable) >= 5 and len(safe) >= 5
+        detected = {f.location.path for f in findings if f.rule_id == rule and f.location is not None}
+        assert detected == vulnerable

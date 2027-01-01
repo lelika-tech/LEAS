@@ -1,6 +1,8 @@
 import bisect
+import codecs
 import hashlib
 import hmac
+import io
 import json
 import os
 import re
@@ -137,6 +139,22 @@ class Snapshot:
     # Each detected technology with up to MAX_SIGNAL_PATHS sorted relative paths that triggered it.
     # Provenance only: it is not part of the version, and no file content is kept.
     signals: Mapping[Technology, tuple[str, ...]] = field(default_factory=dict)
+    skipped_files: Mapping[str, str] = field(default_factory=dict)
+
+
+def _generated_name(name: str) -> str | None:
+    *folders, filename = name.casefold().split("/")
+    if filename.endswith((".min.js", ".min.mjs", ".min.cjs")):
+        return "minified JavaScript filename"
+    bundled = folders[:1] == ["vendor"] or any(
+        parent in {"public", "assets", "static"} and child == "vendor"
+        for parent, child in zip(folders, folders[1:])
+    )
+    if filename in {"tsworker.js", "tsworker.mjs", "tsworker.cjs"} or set(folders) & {
+        "monaco", "monaco-editor", "third_party", "third-party", "vendored",
+    } or bundled:
+        return "vendored or generated code"
+    return None
 
 
 def normalize_excludes(values: object) -> tuple[str, ...]:
@@ -388,6 +406,7 @@ def collect(
     root: Path, key: bytes, timeout: float, excludes: tuple[str, ...] = (),
     progress: Callable[[int, int], None] | None = None,
     notice: Callable[[str], None] | None = None,
+    *, include_generated: bool = False,
 ) -> Snapshot:
     """Read and hash every file in scope. progress, if given, receives the files and bytes read so far.
 
@@ -400,7 +419,7 @@ def collect(
     while True:
         started = perf_counter()
         try:
-            return _collect_once(root, key, deadline, excludes, progress)
+            return _collect_once(root, key, deadline, excludes, progress, include_generated)
         except _Changed as error:
             # Every attempt is a complete read of its own, so a retry never mixes two versions.
             spent = perf_counter() - started
@@ -417,6 +436,7 @@ def collect(
 def _collect_once(
     root: Path, key: bytes, deadline: float, excludes: tuple[str, ...],
     progress: Callable[[int, int], None] | None,
+    include_generated: bool,
 ) -> Snapshot:
     excluded_names = {_fold(item) for item in excludes if "/" not in item}
     excluded_paths = {_fold(item) for item in excludes if "/" in item}
@@ -429,6 +449,7 @@ def _collect_once(
     folders: dict[Path, tuple[int, int, tuple[str, ...]]] = {}
     pending = [root]
     manifests: dict[str, bytes] = {}
+    skipped_files: dict[str, str] = {}
     entries = total_bytes = manifest_bytes = read_bytes = 0
     path = root
 
@@ -463,11 +484,16 @@ def _collect_once(
             report_at = now + PROGRESS_SECONDS
             progress(len(sizes), read_bytes)
 
-    def read(info: os.stat_result, keep: bool) -> tuple[bytes, bytes]:
+    def read(info: os.stat_result, keep: bool) -> tuple[bytes, bytes, bool]:
         """Hash the file at path, which must still match info, and keep its bytes if asked."""
         nonlocal read_bytes
         digest = hashlib.sha256()
         content = bytearray()
+        decoder = None if include_generated else io.IncrementalNewlineDecoder(
+            codecs.getincrementaldecoder("utf-8-sig")(), True,
+        )
+        chars = breaks = 0
+        ends_in_break = False
         with path.open("rb") as handle:
             opened = os.fstat(handle.fileno())
             # Windows can report different ctimes through a directory entry and an open handle.
@@ -481,13 +507,26 @@ def _collect_once(
                     raise changed("it became shorter while it was read")
                 digest.update(chunk)
                 read_bytes += len(chunk)
+                if decoder is not None:
+                    try:
+                        text = decoder.decode(chunk, final=len(chunk) == remaining)
+                    except UnicodeDecodeError:
+                        decoder = None
+                    else:
+                        if "\0" in text:
+                            decoder = None
+                        elif text:
+                            chars += len(text)
+                            breaks += text.count("\n")
+                            ends_in_break = text.endswith("\n")
                 if keep:
                     content.extend(chunk)
                 remaining -= len(chunk)
             after = _identity(os.fstat(handle.fileno()))
             if after != _identity(opened):
                 raise changed(_difference(_identity(opened), after))
-        return digest.digest(), bytes(content)
+        long_lines = decoder is not None and chars - breaks > 500 * (breaks + (not ends_in_break))
+        return digest.digest(), bytes(content), long_lines
 
     try:
         while pending:
@@ -532,10 +571,14 @@ def _collect_once(
                 raise refuse("The target contains a non-regular file.")
             if info.st_nlink > 1:
                 raise refuse("The target contains a hard-linked file.")
+            name = path.relative_to(root).as_posix()
+            reason = None if include_generated else _generated_name(name)
+            if reason:
+                skipped_files[name] = reason
+                continue
             total_bytes += info.st_size
             if total_bytes > MAX_BYTES:
                 raise LeasError("The target exceeds the local snapshot byte limit.")
-            name = path.relative_to(root).as_posix()
             # Dependencies below node_modules are not application workspaces.
             is_manifest = path.name == _MANIFEST_NAME and (
                 name == _MANIFEST_NAME or not _in_node_modules(name)
@@ -554,7 +597,12 @@ def _collect_once(
                         f"bytes at '{clean_path(name)}'. {_ADVICE}"
                     )
                 manifest_bytes += info.st_size
-            hashes[name], content = read(info, is_manifest)
+            digest, content, long_lines = read(info, is_manifest)
+            # Long lines in package metadata are ordinary structured data, not a bundle.
+            if long_lines and not (is_manifest or path.name in NODE_LOCKFILES):
+                skipped_files[name] = "average UTF-8 line length exceeds 500 characters"
+                continue
+            hashes[name] = digest
             if is_manifest:
                 manifests[name] = content
             sizes[name] = info.st_size
@@ -562,6 +610,8 @@ def _collect_once(
         version = hmac.new(key, b"LEAS source snapshot v2\0", hashlib.sha256)
         # Bind the scope so evidence collected under different exclusions becomes stale.
         version.update(json.dumps(excludes).encode() + b"\0")
+        if include_generated or skipped_files:
+            version.update(json.dumps([include_generated, sorted(skipped_files)]).encode() + b"\0")
         for name in sorted(hashes):
             tick()
             encoded = os.fsencode(name)
@@ -612,7 +662,7 @@ def _collect_once(
         technologies = tuple(technology for technology in Technology if technology in found)
         signals = {technology: tuple(found[technology]) for technology in technologies}
         tick()
-        return Snapshot(version.hexdigest(), sizes, technologies, hashes, excludes, signals)
+        return Snapshot(version.hexdigest(), sizes, technologies, hashes, excludes, signals, skipped_files)
     except FileNotFoundError:
         # Windows also says "not found" for a path that is too long: only an entry that its
         # folder no longer lists has really gone.

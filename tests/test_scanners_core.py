@@ -600,6 +600,41 @@ def test_scan_preparation_failure_is_reported_with_the_adapter_message(tmp_path,
     assert not any((tmp_path / "runs").iterdir())
 
 
+@pytest.mark.parametrize("timed_out", [False, True])
+def test_osv_failure_retains_stderr_without_printing_it(tmp_path, monkeypatch, capsys, timed_out):
+    adapter = registry.adapter(ToolId.OSV_SCANNER)
+    code = "import sys, time; print('sensitive-diagnostic', file=sys.stderr, flush=True); "
+    code += "time.sleep(60)" if timed_out else "sys.exit(127)"
+    monkeypatch.setattr(
+        adapter, "prepare",
+        lambda context, registration: Invocation((str(PINNABLE_PYTHON), "-c", code), context.work),
+    )
+    registration = _registration(ToolId.OSV_SCANNER, PINNABLE_PYTHON, "2.3.8")
+    outcome = _scan(tmp_path, Method.OSV_SCANNER, None, registration, timeout=2)
+    assert outcome.evidence.observation == Observation.TOOL_FAILED
+    assert outcome.artifact is not None
+    assert outcome.artifact.splitlines() == [b"sensitive-diagnostic"]
+    assert outcome.evidence.tool_run.artifact_media_type == "application/vnd.leas.osv-stderr"
+    assert "sensitive-diagnostic" not in outcome.evidence.detail
+    assert "sensitive-diagnostic" not in capsys.readouterr().err
+    assert not any((tmp_path / "runs").iterdir())
+
+
+def test_osv_output_limit_retains_bounded_stderr(tmp_path, monkeypatch):
+    adapter = registry.adapter(ToolId.OSV_SCANNER)
+    code = "import sys; sys.stderr.write('diagnostic'); sys.stdout.write('x' * 1024)"
+    monkeypatch.setattr(runner, "MAX_STREAM_BYTES", 128)
+    monkeypatch.setattr(
+        adapter, "prepare",
+        lambda context, registration: Invocation((str(PINNABLE_PYTHON), "-c", code), context.work),
+    )
+    registration = _registration(ToolId.OSV_SCANNER, PINNABLE_PYTHON, "2.3.8")
+    outcome = _scan(tmp_path, Method.OSV_SCANNER, None, registration, timeout=5)
+    assert outcome.evidence.observation == Observation.TOOL_FAILED
+    assert outcome.artifact == b"diagnostic"
+    assert "may be truncated" in outcome.evidence.detail
+
+
 @pytest.mark.parametrize("error", [
     TypeError("unhashable type: 'list'"), KeyError("results"), IndexError("list index out of range"),
     AttributeError("'list' object has no attribute 'get'"), ZeroDivisionError("division by zero"),
